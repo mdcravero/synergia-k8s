@@ -1756,7 +1756,18 @@ data:
             queryType: "range"
             metrics: false
             logs: true
+            # The trace_id in Traefik's JSON access log links to the trace in
+            # Tempo. $$ escapes Grafana's environment variable expansion in
+            # provisioning files.
+            derivedFields:
+              - name: TraceID
+                matcherRegex: '"trace_id":"(\w+)"'
+                datasourceUid: tempo
+                url: '$${__value.raw}'
           name: loki-home
+          # The uid Grafana gave it, pinned: dashboards and Tempo's
+          # trace-to-logs link point at it.
+          uid: PFD47E6011A697DC0
           type: loki
           url: http://loki-stack:3100
         # Loki 3 (monitoring/loki), queryable side by side with loki-home
@@ -1773,3 +1784,22 @@ data:
           uid: loki-next
           type: loki
           url: http://loki.monitoring.svc.cluster.local:3100
+        # Tempo (monitoring/tempo): Traefik's traces, a trial until
+        # 2026-12-12. From a trace, "Logs for this span" opens Traefik's
+        # access log lines with the same trace_id in loki-home.
+        - access: proxy
+          basicAuth: false
+          isDefault: false
+          jsonData:
+            tracesToLogsV2:
+              datasourceUid: PFD47E6011A697DC0
+              spanStartTimeShift: "-5m"
+              spanEndTimeShift: "5m"
+              customQuery: true
+              query: '{namespace="traefik"} |= "$${__trace.traceId}"'
+            nodeGraph:
+              enabled: true
+          name: tempo
+          uid: tempo
+          type: tempo
+          url: http://tempo.monitoring.svc.cluster.local:3200

@@ -1,0 +1,62 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tempo-values
+  namespace: monitoring
+data:
+  values.yaml: |
+    # Tempo 3 in monolithic mode, a trial of distributed tracing (review on
+    # 2026-12-12). Traefik is the only sender, over OTLP HTTP. Traces are
+    # disposable: they live in an emptyDir, so a new pod (a chart bump, a
+    # drain of synergia-05) starts empty. If Tempo stays, move them to a
+    # Longhorn volume.
+    tempo:
+      # No anonymous usage reports to Grafana Labs.
+      reportingEnabled: false
+
+      # A week of traces.
+      retention: 168h
+
+      # Receivers stay at the chart's defaults: OTLP (4317 gRPC, 4318 HTTP)
+      # plus Jaeger. Dropping Jaeger breaks the chart's Service template
+      # (chart 3.2.1), and the Service is ClusterIP only.
+
+      # Roughly 24k requests a day through Traefik (2026-11-28).
+      resources:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          memory: 512Mi
+
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL
+        readOnlyRootFilesystem: true
+
+      # Without persistence the chart mounts nothing at /var/tempo (WAL and
+      # blocks), so the emptyDir is added here. sizeLimit keeps it from
+      # filling synergia-05's /var: past it, kubelet evicts the pod and the
+      # new one starts empty.
+      extraVolumeMounts:
+        - name: tempo-data
+          mountPath: /var/tempo
+
+    extraVolumes:
+      - name: tempo-data
+        emptyDir:
+          sizeLimit: 2Gi
+
+    persistence:
+      enabled: false
+
+    # synergia-05: the only node off the Raspberry Pis' USB disks, which
+    # etcd shares. The emptyDir lands on its NVMe.
+    nodeSelector:
+      type: wk-amd
+
+    # Tempo does not talk to the Kubernetes API.
+    serviceAccount:
+      automountServiceAccountToken: false
