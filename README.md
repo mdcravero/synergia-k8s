@@ -107,7 +107,7 @@ See [security/authelia/README.md](bootstrap/kubernetes/apps/security/authelia/RE
 |---|---|
 | Prometheus | Metrics, alert rules, Alertmanager → Telegram |
 | Grafana | Dashboards |
-| Loki + Alloy | Log aggregation (30-day retention); pod logs from alloy-logs, Omada syslog from alloy |
+| Loki + Alloy | Log aggregation (30-day retention); pod and Talos service logs (kubelet, etcd, kernel…; `{job="talos"}`) from alloy-logs, Omada syslog from alloy |
 | Tempo | Traefik traces (7-day trial) |
 
 ### Tools (`tools` namespace)
