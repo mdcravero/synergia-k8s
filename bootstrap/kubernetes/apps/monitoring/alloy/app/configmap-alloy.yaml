@@ -103,13 +103,9 @@ data:
             }
           }
 
-          // Every line goes to both Lokis while they run side by side:
-          // loki-stack (2.9, being retired) and loki (3.x). The cutover drops
-          // the first endpoint.
+          // Loki 3 only since the cutover (2026-11-28). loki-stack keeps the
+          // older lines, read-only, as the loki-legacy datasource.
           loki.write "default" {
-            endpoint {
-              url = "http://loki-stack.monitoring.svc.cluster.local:3100/loki/api/v1/push"
-            }
             endpoint {
               url = "http://loki.monitoring.svc.cluster.local:3100/loki/api/v1/push"
             }
@@ -154,7 +150,7 @@ data:
           memory: 256Mi
 
     # One receiver is enough for a handful of devices. The default DaemonSet
-    # is for collecting node and pod logs, which promtail still does.
+    # is for collecting node and pod logs, which alloy-logs does.
     # Prometheus scrapes it through the alloy job in configmap-prometheus.yaml.
     controller:
       type: deployment

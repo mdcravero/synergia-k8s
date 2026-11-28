@@ -167,8 +167,11 @@ data:
               store: inmemory
           enable_api: true
 
+    # Off since the cutover to Loki 3 (2026-11-28): alloy-logs ships pod
+    # logs now. This Loki stays up read-only, as the loki-legacy datasource,
+    # until its 30 days of history age out; then loki-stack goes away.
     promtail:
-      enabled: true
+      enabled: false
       config:
         clients:
           - url: http://loki-stack.monitoring.svc.cluster.local:3100/loki/api/v1/push

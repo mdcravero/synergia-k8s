@@ -115,12 +115,16 @@ data:
           }
 
           // Positions live on a hostPath (see storagePath below), so a
-          // restarted pod resumes where it stopped. A file it has never seen
-          // starts at the end: the first rollout does not re-send every
-          // existing log line.
+          // restarted pod resumes where it stopped. A file with no stored
+          // position is read from the start. That is every new pod: while
+          // this tailed from the end, each new pod lost its first lines, the
+          // startup ones (67 of tempo-0's first 93 on 2026-11-28). Every file
+          // that existed before has a position by now, so nothing old is
+          // sent again; only a node that loses its positions (a reinstall)
+          // resends its current files once.
           loki.source.file "pods" {
             targets       = local.file_match.pods.targets
-            tail_from_end = true
+            tail_from_end = false
             forward_to    = [loki.process.pods.receiver]
           }
 
