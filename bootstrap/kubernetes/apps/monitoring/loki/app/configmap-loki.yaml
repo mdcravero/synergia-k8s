@@ -7,8 +7,9 @@ data:
   values.yaml: |
     # Loki 3 as a single binary, replacing loki-stack (Loki 2.9.3, chart
     # deprecated). Pod logs come from alloy-logs and the Omada syslog from
-    # alloy. Until the cutover both Loki instances run side by side; the old
-    # one stays queryable as loki-legacy for its 30 days of history.
+    # alloy. Since the cutover (2026-11-28) it is the loki-home datasource
+    # and the only Loki written to; the old one stays queryable as
+    # loki-legacy until its 30 days of history age out.
     deploymentMode: SingleBinary
 
     loki:

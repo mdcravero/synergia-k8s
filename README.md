@@ -107,7 +107,8 @@ See [security/authelia/README.md](bootstrap/kubernetes/apps/security/authelia/RE
 |---|---|
 | Prometheus | Metrics, alert rules, Alertmanager → Telegram |
 | Grafana | Dashboards |
-| Loki + Promtail | Log aggregation (30-day retention) |
+| Loki + Alloy | Log aggregation (30-day retention); pod logs from alloy-logs, Omada syslog from alloy |
+| Tempo | Traefik traces (7-day trial) |
 
 ### Tools (`tools` namespace)
 
@@ -288,7 +289,7 @@ bootstrap/kubernetes/apps/
 │   └── longhorn/       # Helm release + recurring backup job
 ├── security/authelia/
 ├── monitoring/         # prometheus, grafana, loki, alloy, alloy-logs, tempo,
-│                       # loki-stack
+│                       # loki-stack (read-only until 2026-12-28)
 ├── tools/              # postgresql, homeassistant, mosquitto, zigbee2mqtt,
 │                       # homarr, homebox, couchdb, renovate, backup,
 │                       # transmission_* (deployed to the media namespace)

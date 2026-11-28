@@ -1732,6 +1732,12 @@ data:
     datasources:
       datasources.yaml:
         apiVersion: 1
+        # Provisioning never removes a datasource that leaves the list below,
+        # so it is deleted here. A no-op once it is gone; drop this with
+        # loki-stack.
+        deleteDatasources:
+          - name: loki-next
+            orgId: 1
         datasources:
         - access: proxy
           basicAuth: false
@@ -1769,21 +1775,22 @@ data:
           # trace-to-logs link point at it.
           uid: PFD47E6011A697DC0
           type: loki
-          url: http://loki-stack:3100
-        # Loki 3 (monitoring/loki), queryable side by side with loki-home
-        # while both run. At the cutover loki-home moves to this URL (its
-        # name, and so its uid and the dashboards that use it, stay) and
-        # this entry goes away.
+          # Loki 3 (monitoring/loki) since the cutover on 2026-11-28; before,
+          # loki-stack's Loki 2.9. Same labels, minus promtail's filename.
+          url: http://loki.monitoring.svc.cluster.local:3100
+        # Loki 2.9 (loki-stack), read-only since the cutover: nothing writes
+        # to it, and it keeps the lines from before 2026-11-28 until they age
+        # out (30 days, by 2026-12-28). Then loki-stack and this entry go.
         - access: proxy
           basicAuth: false
           isDefault: false
           jsonData:
             maxLines: 1000
             timeout: 60
-          name: loki-next
-          uid: loki-next
+          name: loki-legacy
+          uid: loki-legacy
           type: loki
-          url: http://loki.monitoring.svc.cluster.local:3100
+          url: http://loki-stack:3100
         # Tempo (monitoring/tempo): Traefik's traces, a trial until
         # 2026-12-12. From a trace, "Logs for this span" opens Traefik's
         # access log lines with the same trace_id in loki-home.
