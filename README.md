@@ -287,7 +287,8 @@ bootstrap/kubernetes/apps/
 │   ├── nfs-provisioner/
 │   └── longhorn/       # Helm release + recurring backup job
 ├── security/authelia/
-├── monitoring/         # prometheus, grafana, loki, alloy, alloy-logs, loki-stack
+├── monitoring/         # prometheus, grafana, loki, alloy, alloy-logs, tempo,
+│                       # loki-stack
 ├── tools/              # postgresql, homeassistant, mosquitto, zigbee2mqtt,
 │                       # homarr, homebox, couchdb, renovate, backup,
 │                       # transmission_* (deployed to the media namespace)

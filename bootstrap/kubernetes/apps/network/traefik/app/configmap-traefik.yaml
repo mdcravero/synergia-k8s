@@ -26,6 +26,20 @@ data:
         serviceMonitor:
           enabled: false
 
+    # Traces to Tempo (monitoring/tempo) over OTLP HTTP, every request: about
+    # 24k a day (2026-11-28). Query parameters are redacted by default and no
+    # headers are captured, so tokens in URLs or headers stay out of the
+    # traces. Traefik's own dashboard and API (addInternals) are not traced.
+    # The JSON access log gets trace_id and span_id, which link a log line
+    # to its trace in Grafana.
+    tracing:
+      sampleRate: 1.0
+      otlp:
+        enabled: true
+        http:
+          enabled: true
+          endpoint: http://tempo.monitoring.svc.cluster.local:4318/v1/traces
+
 
     additionalArguments:
       - "--api.insecure=false"

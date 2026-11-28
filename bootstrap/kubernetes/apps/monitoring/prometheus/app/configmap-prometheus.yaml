@@ -576,6 +576,20 @@ data:
                 regex: loki;loki;http-metrics
               - source_labels: [__meta_kubernetes_pod_name]
                 target_label: instance
+          # Tempo (single binary, a trial until 2026-12-12). No alerts: the
+          # traces are disposable.
+          - job_name: tempo
+            kubernetes_sd_configs:
+              - role: pod
+                namespaces:
+                  names:
+                    - monitoring
+            relabel_configs:
+              - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name, __meta_kubernetes_pod_label_app_kubernetes_io_instance, __meta_kubernetes_pod_container_port_name]
+                action: keep
+                regex: tempo;tempo;prom-metrics
+              - source_labels: [__meta_kubernetes_pod_name]
+                target_label: instance
           # Cilium agents and operator run on hostNetwork, so pod IP = node IP.
           # Keeping one container port per job gives one target per pod.
           # The official Cilium dashboards (grafana.com 16611, 16613) filter on
