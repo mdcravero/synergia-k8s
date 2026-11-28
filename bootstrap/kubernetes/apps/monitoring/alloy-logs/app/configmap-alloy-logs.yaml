@@ -5,9 +5,11 @@ metadata:
   namespace: monitoring
 data:
   values.yaml: |
-    # Pod log collector: one Alloy per node, tailing that node's container
-    # logs under /var/log/pods and pushing them to Loki. It replaces
-    # promtail (loki-stack), which reached end of life on 2026-03-02. The
+    # Node log collector: one Alloy per node, tailing that node's container
+    # logs under /var/log/pods and the Talos service logs in /var/log
+    # (kubelet, etcd, machined, the kernel...), and pushing them to Loki. It
+    # replaces promtail (loki-stack), which reached end of life on
+    # 2026-03-02. The
     # Omada syslog receiver is a separate release (../../alloy) on purpose:
     # it has no Kubernetes API access and is pinned to the node MetalLB
     # announces from, while this one needs the host's log files.
@@ -130,7 +132,56 @@ data:
 
           loki.process "pods" {
             stage.cri {}
+            forward_to = [loki.process.redact.receiver]
+          }
 
+          // Talos services log to files in /var/log since Talos 1.12, one
+          // per service (kubelet.log, etcd.log, machined.log, kernel.log...),
+          // each rotated at 5 MiB into a single .log.1. Only *.log at the
+          // top level, so the pods/ and containers/ directories (read above)
+          // and the rotated copies are not read twice.
+          //
+          // auditd.log is left out: about 250 MB a day per node of kernel
+          // audit records (measured on synergia-01, 2026-11-28), more than
+          // all the other logs in the cluster together.
+          local.file_match "talos" {
+            path_targets = [{
+              "__path__"         = "/host/var/log/*.log",
+              "__path_exclude__" = "/host/var/log/auditd.log",
+              "job"              = "talos",
+              "node_name"        = sys.env("NODE_NAME"),
+            }]
+          }
+
+          // Unlike pod logs, these files predate this collector and hold
+          // up to weeks of lines (kubelet.log went back two weeks). Their
+          // timestamps are not parsed, so reading them from the start would
+          // file all of that under the time it was read. A file without a
+          // stored position starts at its end instead. Tested with Alloy
+          // v1.22.0 on 2026-11-28: once a file is tailed its position is
+          // kept, and after a rotation the new file is read from its first
+          // line. The cost: a file that first appears while Alloy runs (a
+          // new Talos service) loses what it wrote before the next
+          // discovery pass, up to 10 seconds.
+          loki.source.file "talos" {
+            targets       = local.file_match.talos.targets
+            tail_from_end = true
+            forward_to    = [loki.relabel.talos.receiver]
+          }
+
+          // service = the file name without .log: kubelet, etcd, kernel...
+          // Loki 3 takes it as service_name, so Drilldown groups by it.
+          loki.relabel "talos" {
+            rule {
+              source_labels = ["filename"]
+              regex         = `.*/([^/]+)\.log`
+              target_label  = "service"
+            }
+            forward_to = [loki.process.redact.receiver]
+          }
+
+          // Shared by pod and Talos logs.
+          loki.process "redact" {
             // Ported from promtail's pipeline in loki-stack: blank the
             // credentials passed in URLs before they reach Loki. Homarr
             // polled Sonarr and Radarr with ?apikey=<key>, and Traefik's
@@ -142,7 +193,8 @@ data:
             }
 
             // loki.source.file adds the file path as a label. It only
-            // repeats pod and container, so it is not stored.
+            // repeats pod and container, or the service, so it is not
+            // stored.
             stage.label_drop {
               values = ["filename"]
             }
@@ -173,6 +225,11 @@ data:
         extra:
           - name: pod-logs
             mountPath: /var/log/pods
+            readOnly: true
+          # The host's whole /var/log, for the Talos service logs. Mounted
+          # apart from pod-logs so the pod paths above stay as they are.
+          - name: host-logs
+            mountPath: /host/var/log
             readOnly: true
           - name: storage
             mountPath: /var/lib/alloy
@@ -213,6 +270,9 @@ data:
           - name: pod-logs
             hostPath:
               path: /var/log/pods
+          - name: host-logs
+            hostPath:
+              path: /var/log
           - name: storage
             hostPath:
               path: /var/lib/alloy-logs
