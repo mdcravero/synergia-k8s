@@ -80,6 +80,17 @@ data:
     nodeSelector:
       type: wk-amd
 
+    # Grafana ran with no requests or limits, as a BestEffort pod (see the
+    # same change in prometheus-values). Peaks over 15 days on 2026-11-28:
+    # 705 MiB working set, 307 MiB RSS; at rest it sits near 250 MiB. The
+    # limit is about 1.45 times the working-set peak. CPU stays unset, as
+    # elsewhere in the repo.
+    resources:
+      requests:
+        memory: 384Mi
+      limits:
+        memory: 1Gi
+
     dashboardProviders:
       dashboardproviders.yaml:
         apiVersion: 1

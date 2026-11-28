@@ -8,6 +8,22 @@ data:
     # Chart 28+: disable default scrapeConfigs map so scrape jobs are only those in serverFiles.prometheus.yml
     scrapeConfigs: null
 
+    # Memory requests and limits on server, its reload sidecar,
+    # kube-state-metrics and Alertmanager (and Grafana, in its own release).
+    # They ran with none, as BestEffort pods: the scheduler did not count
+    # them, and they were the first to be killed when a node ran short.
+    # Each limit is at least 1.4 times the 15-day working-set peak measured
+    # on 2026-11-28, so ContainerMemoryNearLimit (RSS above 90%) stays
+    # quiet. CPU stays unset, as elsewhere in the repo.
+    configmapReload:
+      prometheus:
+        # Peak: 44 MiB working set, 8 MiB RSS.
+        resources:
+          requests:
+            memory: 16Mi
+          limits:
+            memory: 64Mi
+
     prometheus-pushgateway:
       enabled: true
 
@@ -19,6 +35,15 @@ data:
       # NFS disk. Usage was ~0.85 GiB for 15 days on 2026-10-14.
       retention: "15d"
       retentionSize: "6GB"
+
+      # Peak: 538 MiB working set, 320 MiB RSS. The limit has extra room:
+      # on restart Prometheus replays its WAL and memory jumps, and an OOM
+      # kill there would repeat on every restart.
+      resources:
+        requests:
+          memory: 512Mi
+        limits:
+          memory: 1536Mi
 
       persistentVolume:
         enabled: true
@@ -59,6 +84,13 @@ data:
 
     kube-state-metrics:
       enabled: true
+      # Peak: 123 MiB working set, 86 MiB RSS. Grows with the number of
+      # objects in the cluster.
+      resources:
+        requests:
+          memory: 96Mi
+        limits:
+          memory: 256Mi
       # Flux 2.1+ dropped its gotk_reconcile_condition metric; the state of
       # each Flux object now comes from kube-state-metrics as
       # gotk_resource_info. Config from fluxcd/flux2-monitoring-example
@@ -1223,6 +1255,19 @@ data:
 
     alertmanager:
       enabled: true
+      # Peak: 46 MiB working set, 18 MiB RSS.
+      resources:
+        requests:
+          memory: 32Mi
+        limits:
+          memory: 128Mi
+      configmapReload:
+        # Peak: 38 MiB working set, 8 MiB RSS.
+        resources:
+          requests:
+            memory: 16Mi
+          limits:
+            memory: 64Mi
       persistence:
         enabled: true
         storageClass: "nfs-client"
