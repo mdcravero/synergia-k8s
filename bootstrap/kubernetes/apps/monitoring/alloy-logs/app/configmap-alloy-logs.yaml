@@ -153,19 +153,21 @@ data:
             }]
           }
 
-          // Unlike pod logs, these files predate this collector and hold
-          // up to weeks of lines (kubelet.log went back two weeks). Their
-          // timestamps are not parsed, so reading them from the start would
-          // file all of that under the time it was read. A file without a
-          // stored position starts at its end instead. Tested with Alloy
-          // v1.22.0 on 2026-11-28: once a file is tailed its position is
-          // kept, and after a rotation the new file is read from its first
-          // line. The cost: a file that first appears while Alloy runs (a
-          // new Talos service) loses what it wrote before the next
-          // discovery pass, up to 10 seconds.
+          // Read from the start, like pod logs. These files hold up to
+          // weeks of lines (kubelet.log went back two weeks), so
+          // loki.process "talos" below takes each line's own timestamp and
+          // drops the ones older than a day.
+          //
+          // Do not use tail_from_end = true here. In Alloy v1.22.0 a file
+          // started from its end keeps position 0 until a new line arrives
+          // (the tailer counts from the offset it was given, not from where
+          // it seeked). On a restart, a file that stayed quiet was then
+          // started from its end again, losing what it got while Alloy was
+          // down. Seen on 2026-11-28: pod logs tailed from the end under
+          // #231 were read again from the start on the first restart.
           loki.source.file "talos" {
             targets       = local.file_match.talos.targets
-            tail_from_end = true
+            tail_from_end = false
             forward_to    = [loki.relabel.talos.receiver]
           }
 
@@ -177,6 +179,75 @@ data:
               regex         = `.*/([^/]+)\.log`
               target_label  = "service"
             }
+            forward_to = [loki.process.talos.receiver]
+          }
+
+          loki.process "talos" {
+            // Talos's console dashboard (tty2 on the video console; every
+            // node but the SBCs, so synergia-05 only) polls the local API
+            // every 5 seconds: these 10 read-only calls, each logged by
+            // machined with an authorizer line. About 170,000 lines a day
+            // (2026-11-28). The same calls from talosctl (version, memory,
+            // processes, services...) go too; calls that change something
+            // (apply-config, reboot, upgrade, etcd...) stay.
+            stage.drop {
+              expression          = `machined(?: OK \[/machine\.MachineService/(?:Version|Memory|SystemStat|CPUInfo|CPUFreqStats|NetworkDeviceStats|DiskStats|Processes|LoadAvg|ServiceList)\]|/authz/authorizer authorized)`
+              drop_counter_reason = "talos_dashboard"
+            }
+
+            // controller-runtime colours its level with ANSI escapes.
+            stage.replace {
+              expression = `(\x1b\[[0-9;]*m)`
+              replace    = ""
+            }
+
+            // Each line's own timestamp. Five formats (2026-11-28):
+            //   machined, apid:     2026/11/29 00:08:20.297637 ...
+            //   controller-runtime: 2026-11-28T23:56:11.423Z DEBUG ...
+            //   kernel:             kern: info: [2026-11-28T23:45:25.99Z]: ...
+            //   etcd, cri:          {..."ts":"2026-..."} / {..."time":"2026-..."}
+            //   kubelet:            {"ts":1795910588238.323,...} (Unix ms)
+            // A line that matches none (udevd, kubelet's flag warnings)
+            // keeps the time it was read.
+            stage.regex {
+              expression = `^(?P<ts_go>\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}\.\d+) `
+            }
+            stage.regex {
+              expression = `^(?P<ts_rfc>\d{4}-\d{2}-\d{2}T\S+Z) `
+            }
+            stage.regex {
+              expression = `^\S+:\s+\S+: \[(?P<ts_rfc>\d{4}-\d{2}-\d{2}T[^\]]+Z)\]:`
+            }
+            stage.regex {
+              expression = `^\{.*?"(?:ts|time)":"(?P<ts_rfc>\d{4}-\d{2}-\d{2}T[^"]+)"`
+            }
+            stage.regex {
+              expression = `^\{"ts":(?P<ts_ms>\d+)`
+            }
+            stage.timestamp {
+              source            = "ts_go"
+              format            = "2006/01/02 15:04:05.999999"
+              action_on_failure = "skip"
+            }
+            stage.timestamp {
+              source            = "ts_rfc"
+              format            = "RFC3339Nano"
+              action_on_failure = "skip"
+            }
+            stage.timestamp {
+              source            = "ts_ms"
+              format            = "UnixMs"
+              action_on_failure = "skip"
+            }
+
+            // Old lines from a file read from the start. A day covers
+            // Alloy being down for that long; within it Loki takes the
+            // lines in order, as each file is one stream.
+            stage.drop {
+              older_than          = "24h"
+              drop_counter_reason = "too_old"
+            }
+
             forward_to = [loki.process.redact.receiver]
           }
 
