@@ -1,0 +1,166 @@
+---
+# slskd: Soulseek client with a web UI and an API. Soularr drives it from
+# Lidarr's wanted list (see ../../soularr). Decided on 2026-11-30:
+# - It shares the music library, read-only and with upload limits: many
+#   Soulseek users refuse peers that share nothing.
+# - The listen port (50300/TCP) is NOT forwarded on the router. slskd runs
+#   firewalled, so it cannot reach peers that are firewalled too (fewer
+#   results). Forwarding it would be the first port that reaches home
+#   without going through Cloudflare.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    run: slskd
+  name: slskd
+  namespace: media
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      run: slskd
+  template:
+    metadata:
+      labels:
+        run: slskd
+    spec:
+      # The image runs as the current user when it is not root (its
+      # entrypoint only needs /app writable).
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # slskd does not create its download folders. They live in the media
+        # volume next to the torrent and usenet ones (downloads/ is owned by
+        # 1000), so Lidarr's import is a rename on the same filesystem.
+        - name: mkdirs
+          image: busybox:1.38.0
+          command:
+            - sh
+            - -c
+            - mkdir -p /downloads/soulseek/complete /downloads/soulseek/incomplete
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 32Mi
+          volumeMounts:
+            - name: media
+              mountPath: /downloads
+              subPath: downloads
+      containers:
+        - name: slskd
+          image: slskd/slskd:0.26.2
+          env:
+            - name: TZ
+              value: "America/Argentina/Cordoba"
+            # Soulseek account.
+            - name: SLSKD_SLSK_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: secret-slskd
+                  key: SLSK_USERNAME
+            - name: SLSKD_SLSK_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: secret-slskd
+                  key: SLSK_PASSWORD
+            # Web UI login. Authelia sits in front as well (group admins).
+            - name: SLSKD_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: secret-slskd
+                  key: WEB_USERNAME
+            - name: SLSKD_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: secret-slskd
+                  key: WEB_PASSWORD
+            # A fixed JWT key keeps web sessions valid across restarts.
+            - name: SLSKD_JWT_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: secret-slskd
+                  key: JWT_KEY
+            # Soularr's API key: ReadWrite (searches and transfers, no
+            # options or shares) and only from pod addresses. slskd sees
+            # the pod IP because Soularr calls the ClusterIP service.
+            - name: SOULARR_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: secret-slskd
+                  key: API_KEY
+            - name: SLSKD_API_KEY
+              value: "role=ReadWrite;cidr=10.245.0.0/16;$(SOULARR_API_KEY)"
+            # Traefik terminates TLS; no self-signed listener on 5031.
+            - name: SLSKD_NO_HTTPS
+              value: "true"
+            - name: SLSKD_DOWNLOADS_DIR
+              value: /downloads/complete
+            - name: SLSKD_INCOMPLETE_DIR
+              value: /downloads/incomplete
+            # The Jellyfin music library, read-only, shown to peers as "Music".
+            - name: SLSKD_SHARED_DIR
+              value: "[Music]/music"
+            - name: SLSKD_SHARE_FILTER
+              value: '\.ini$;Thumbs\.db$;\.DS_Store$'
+            # Re-scan the share weekly (minutes), so new imports get shared.
+            - name: SLSKD_SHARE_CACHE_RETENTION
+              value: "10080"
+            # Upload limits: 5 slots, 1024 KiB/s (about 8 Mbit/s) in total.
+            # Speed changes apply at runtime; slot changes need a restart.
+            - name: SLSKD_UPLOAD_SLOTS
+              value: "5"
+            - name: SLSKD_UPLOAD_SPEED_LIMIT
+              value: "1024"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 50m
+              memory: 200Mi
+            limits:
+              cpu: 1000m
+              memory: 768Mi
+          ports:
+            - containerPort: 5030
+              name: http
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: app
+              mountPath: /app
+            - name: media
+              mountPath: /downloads
+              subPath: downloads/soulseek
+            - name: media
+              mountPath: /music
+              subPath: audio
+              readOnly: true
+      volumes:
+        - name: app
+          persistentVolumeClaim:
+            claimName: slskd-app
+        - name: media
+          persistentVolumeClaim:
+            claimName: jellyfin-media

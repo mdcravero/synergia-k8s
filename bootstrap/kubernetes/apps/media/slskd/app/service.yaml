@@ -1,0 +1,17 @@
+# ClusterIP only: the web UI goes through Traefik and Authelia, and Soularr
+# calls it by service name. The Soulseek listen port is not exposed (see
+# deployment.yaml).
+apiVersion: v1
+kind: Service
+metadata:
+  name: slskd
+  namespace: media
+spec:
+  type: ClusterIP
+  ports:
+    - port: 5030
+      protocol: TCP
+      targetPort: http
+      name: http
+  selector:
+    run: slskd

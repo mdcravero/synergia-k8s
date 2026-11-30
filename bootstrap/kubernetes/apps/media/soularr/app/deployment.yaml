@@ -1,0 +1,96 @@
+---
+# Soularr: every SCRIPT_INTERVAL seconds it takes Lidarr's missing albums,
+# searches them in slskd, downloads the best match and asks Lidarr to import
+# it (DownloadedAlbumsScan). Config in configmap-soularr.yaml.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    run: soularr
+  name: soularr
+  namespace: media
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      run: soularr
+  template:
+    metadata:
+      labels:
+        run: soularr
+      annotations:
+        # Roll the pod when config.ini changes (bump by hand).
+        config-version: "1"
+    spec:
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: soularr
+          image: mrusse08/soularr:v1.2.3
+          # The image's CMD with its directories split: the config is the
+          # read-only ConfigMap, the state (failed imports and users, search
+          # attempts) goes to the PVC.
+          args:
+            - /app/run.sh
+            - --config-dir
+            - /config
+            - --var-dir
+            - /data
+          env:
+            - name: TZ
+              value: "America/Argentina/Cordoba"
+            - name: SCRIPT_INTERVAL
+              value: "600"
+            # Its web UI includes a config editor; not needed here.
+            - name: WEBUI_ENABLED
+              value: "false"
+            - name: LIDARR_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: secret-slskd
+                  key: LIDARR_API_KEY
+            - name: SLSKD_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: secret-slskd
+                  key: API_KEY
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+            - name: data
+              mountPath: /data
+            # slskd's finished downloads: Soularr retags them, renames the
+            # folder and removes what failed, so it needs write access.
+            - name: media
+              mountPath: /downloads
+              subPath: downloads/soulseek/complete
+      volumes:
+        - name: config
+          configMap:
+            name: soularr-config
+        - name: data
+          persistentVolumeClaim:
+            claimName: soularr-data
+        - name: media
+          persistentVolumeClaim:
+            claimName: jellyfin-media

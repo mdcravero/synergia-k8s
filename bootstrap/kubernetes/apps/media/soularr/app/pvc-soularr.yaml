@@ -1,0 +1,14 @@
+# Soularr's state: failed_imports.json, failed_users.json,
+# search_attempts.json and the current search page.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: soularr-data
+  namespace: media
+spec:
+  storageClassName: "nfs-client"
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 100Mi

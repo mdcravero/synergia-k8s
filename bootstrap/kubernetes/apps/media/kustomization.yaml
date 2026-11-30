@@ -10,4 +10,6 @@ resources:
   - ./lidarr/app
   - ./maintainerr/app
   - ./sabnzbd/app
+  - ./slskd/app
+  - ./soularr/app
   - ./network-policy.yaml
