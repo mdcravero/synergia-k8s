@@ -58,7 +58,7 @@ spec:
         # Since 2026.11.x a bare package name installs from ClawHub; the npm:
         # prefix keeps the npm registry as the source.
         - name: install-plugins
-          image: ghcr.io/openclaw/openclaw:2026.11.10
+          image: ghcr.io/openclaw/openclaw:2026.11.12
           command:
             - sh
             - -c
@@ -87,7 +87,7 @@ spec:
               memory: 32Mi
 
         - name: openclaw
-          image: ghcr.io/openclaw/openclaw:2026.11.10
+          image: ghcr.io/openclaw/openclaw:2026.11.12
           imagePullPolicy: IfNotPresent
 
           ports:
