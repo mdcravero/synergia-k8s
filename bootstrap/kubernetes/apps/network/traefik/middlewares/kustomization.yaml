@@ -12,3 +12,4 @@ resources:
   - middleware-authelia-finance-mafi.yaml
   - middleware-authelia-finance-matute.yaml
   - middleware-authelia-hubble.yaml
+  - middleware-authelia-slskd.yaml

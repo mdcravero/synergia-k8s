@@ -1,0 +1,14 @@
+# slskd's application directory: slskd.yml, logs and the SQLite databases
+# (transfers, searches, share cache).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: slskd-app
+  namespace: media
+spec:
+  storageClassName: "nfs-client"
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
