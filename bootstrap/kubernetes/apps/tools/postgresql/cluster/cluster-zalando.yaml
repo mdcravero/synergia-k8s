@@ -237,10 +237,14 @@ spec:
       image: prometheuscommunity/postgres-exporter:v0.21.1
       args:
         - --no-collector.database
+        # Was the DATA_SOURCE_URI env var, deprecated in v0.21.0 and removed in v0.22.0.
+        - "--datasource.uri=localhost:5432/?sslmode=disable"
       ports:
         - name: exporter
           containerPort: 9187
           protocol: TCP
+      # User and password stay as env vars on purpose: upstream gives them no flag
+      # because flags are readable via /proc and the Kubernetes API.
       env:
         - name: DATA_SOURCE_USER
           value: postgres
@@ -249,8 +253,6 @@ spec:
             secretKeyRef:
               name: postgres.postgres-cluster.credentials.postgresql.acid.zalan.do
               key: password
-        - name: DATA_SOURCE_URI
-          value: "localhost:5432/?sslmode=disable"
       resources:
         limits:
           cpu: 500m
