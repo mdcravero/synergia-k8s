@@ -35,6 +35,10 @@ spec:
         fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
+      # /app is a Longhorn volume (see pvc-slskd.yaml), and Longhorn only
+      # attaches on synergia-05.
+      nodeSelector:
+        type: wk-amd
       initContainers:
         # slskd does not create its download folders. They live in the media
         # volume next to the torrent and usenet ones (downloads/ is owned by
@@ -160,7 +164,7 @@ spec:
       volumes:
         - name: app
           persistentVolumeClaim:
-            claimName: slskd-app
+            claimName: slskd-app-lh
         - name: media
           persistentVolumeClaim:
             claimName: jellyfin-media
