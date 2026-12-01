@@ -62,10 +62,17 @@ data:
         size: "50Mi"
         mountPath: "/appdata/trusted-certificates"
 
+    # These match the chart defaults, spelled out so the Secret's name shows up
+    # in a search. Homarr encrypts the integration credentials it stores in its
+    # database (Radarr/Sonarr API keys, etc.) with SECRET_ENCRYPTION_KEY, read
+    # from this Secret (apps/secrets/secret-homarr-db-encryption.yaml). Never
+    # rotate or delete it: every saved integration would break.
+    # There is no dbCredentials entry: the chart only reads it for MySQL or
+    # PostgreSQL, and Homarr runs on SQLite.
     envSecrets:
-      dbCredentials:
-        existingSecret: "secret-homarr-db"
-
+      dbEncryption:
+        existingSecret: "db-encryption"
+        key: "db-encryption-key"
 
     # The chart defaults (1s timeout, 3 failures 10s apart) are too tight for an
     # RPi4 with the SQLite database on NFS. On every start the iconsUpdater job
