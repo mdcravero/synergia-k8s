@@ -1224,6 +1224,27 @@ data:
                   summary: "Internet is down: the gateway reports {{ $labels.wan }} offline. This arrives once it is back; alerts from the same minutes are likely its effects"
                   description: "Telegram cannot be reached during the outage, so FIRING and RESOLVED land after it. Exact start and end: Loki {job=\"omada\", source_ip=\"10.42.20.1\"} |= \"online detection\". Usual effects: CoreDNS upstream timeouts, Flux sources not Ready, CiliumPolicyDrops from the gateway's ICMP host-unreachable replies."
 
+          - name: lan
+            rules:
+              # Canary for silent packet loss on the way to the Wi-Fi clients.
+              # pop-os is scraped every 15 s through the gateway and the AP; a
+              # scrape over 0.25 s means TCP had to retransmit (200 ms RTO).
+              # Normal days peak at 1-3 % of scrapes in 30 min (2026-11-23 to
+              # 11-28). From 2026-11-30 15:03 to 2026-12-01 11:06 a bad AP
+              # cable lost ~10 % of packets with no error counter anywhere,
+              # and this ratio sat at 17-23 %. Only successful scrapes count
+              # (pop-os asleep is not loss), and with pop-os off there is no
+              # series, so no alert.
+              - alert: WorkstationPacketLoss
+                expr: |
+                  avg_over_time(((scrape_duration_seconds{job="desktop-pop-os"} > bool 0.25) and on(instance, job) (up{job="desktop-pop-os"} == 1))[30m:15s]) > 0.05
+                for: 15m
+                labels:
+                  severity: warning
+                annotations:
+                  summary: "{{ $value | humanizePercentage }} of pop-os scrapes needed TCP retransmits in the last 30 min: packets are being lost on the way to it"
+                  description: "Usually the Wi-Fi path: the AP, its cable or switch port 8. Measure with the vault runbook Medir micro cortes de red (pings from pop-os plus the wired probe from the cluster). If only what sits behind the AP loses packets, start with the AP cable: on 2026-12-01 a bad cable that had passed both cable tests caused exactly this."
+
           - name: syslog
             rules:
               # absent(... == 1) also fires when the target is gone entirely,
