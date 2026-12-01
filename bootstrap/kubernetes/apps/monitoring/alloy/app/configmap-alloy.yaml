@@ -81,6 +81,42 @@ data:
               }
             }
 
+            // Internet up or down, as the gateway's own online detection
+            // sees it. The ER605 logs "The online detection result of [WAN1]
+            // was offline." when it loses internet, and "... was online."
+            // when it is back (2026-12-01: 00:31:49 and 00:41:51). The
+            // controller repeats the same event from its own IP, so only the
+            // gateway's line counts. Gauge: 1 online, 0 offline, per WAN.
+            // It only exists after the first event since Alloy started, and a
+            // restart during an outage loses it; the InternetDown alert
+            // (prometheus/app/configmap-prometheus.yaml) accepts both.
+            stage.match {
+              selector = "{source_ip=\"10.42.20.1\"} |= \"online detection result of\""
+
+              stage.regex {
+                expression = `online detection result of \[(?P<wan>WAN\d+)\] was (?P<state>online|offline)`
+              }
+              stage.template {
+                source   = "wan_online"
+                template = `{{ if eq .state "online" }}1{{ else }}0{{ end }}`
+              }
+              stage.labels {
+                values = { wan = "" }
+              }
+              stage.metrics {
+                metric.gauge {
+                  name              = "omada_wan_online"
+                  description       = "1 if the gateway's online detection says this WAN reaches the internet, 0 if not."
+                  source            = "wan_online"
+                  action            = "set"
+                  max_idle_duration = "720h"
+                }
+              }
+              stage.label_drop {
+                values = ["wan"]
+              }
+            }
+
             forward_to = [loki.write.default.receiver]
           }
 

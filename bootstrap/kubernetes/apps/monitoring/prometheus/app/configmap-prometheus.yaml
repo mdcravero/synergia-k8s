@@ -832,10 +832,16 @@ data:
                 annotations:
                   summary: "Kustomization {{ $labels.exported_namespace }}/{{ $labels.name }} is not Ready"
                   description: "Run: flux get ks -n {{ $labels.exported_namespace }} {{ $labels.name }}"
+              # 30m, not 15m: Flux keeps serving the last artifact while a
+              # source is not Ready, so nothing breaks in the meantime. On
+              # 2026-12-01 an 11-minute internet outage left every source not
+              # Ready; tools/postgres-operator alone crossed 15m, only because
+              # its retry backoff put its next attempt 6 minutes after the
+              # internet was back.
               - alert: FluxSourceNotReady
                 expr: |
                   gotk_resource_info{customresource_kind=~"GitRepository|HelmRepository|OCIRepository|Bucket",ready="False",suspended!="true"} == 1
-                for: 15m
+                for: 30m
                 labels:
                   severity: warning
                 annotations:
@@ -1197,6 +1203,26 @@ data:
                 annotations:
                   summary: "{{ $labels.instance }}: Cilium agent metrics unreachable for 5 minutes"
                   description: "Without its agent, new pods on this node get no network and policies are not updated. Check kubectl -n kube-system get pods -l k8s-app=cilium -o wide and the agent's logs."
+
+          - name: internet
+            rules:
+              # From the gateway's own online detection, which Alloy turns
+              # into a gauge from the ER605's syslog (alloy/app/configmap-
+              # alloy.yaml). Telegram is out of reach while the internet is
+              # down, so this lands when it comes back, next to the alerts
+              # the outage caused. On 2026-12-01 an 11-minute outage showed up
+              # only as CiliumPolicyDrops (ICMP host-unreachable from the
+              # gateway) and FluxSourceNotReady. 2m skips brief blips. No
+              # series (Alloy restarted, no event since) means no alert.
+              - alert: InternetDown
+                expr: |
+                  min by (wan) (loki_process_custom_omada_wan_online) == 0
+                for: 2m
+                labels:
+                  severity: warning
+                annotations:
+                  summary: "Internet is down: the gateway reports {{ $labels.wan }} offline. This arrives once it is back; alerts from the same minutes are likely its effects"
+                  description: "Telegram cannot be reached during the outage, so FIRING and RESOLVED land after it. Exact start and end: Loki {job=\"omada\", source_ip=\"10.42.20.1\"} |= \"online detection\". Usual effects: CoreDNS upstream timeouts, Flux sources not Ready, CiliumPolicyDrops from the gateway's ICMP host-unreachable replies."
 
           - name: syslog
             rules:
