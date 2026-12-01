@@ -229,15 +229,21 @@ spec:
 
   initContainers:
     - name: date
-      image: busybox
+      image: busybox:1.38.0
       command: ["/bin/date"]
 
   sidecars:
     - name: postgres-exporter
       image: prometheuscommunity/postgres-exporter:v0.21.1
-      args:
-        - --no-collector.database
-        # Was the DATA_SOURCE_URI env var, deprecated in v0.21.0 and removed in v0.22.0.
+      # The operator (v1.15.1) only copies name, image, ports, env, resources and
+      # command into a sidecar; `args` is silently dropped. So flags go in
+      # `command`, after the image's entrypoint.
+      # --datasource.uri was the DATA_SOURCE_URI env var, deprecated in v0.21.0
+      # and removed in v0.22.0.
+      # No --no-collector.database: it sat in `args` and never applied, and
+      # pg_database_size_bytes comes from that collector.
+      command:
+        - /bin/postgres_exporter
         - "--datasource.uri=localhost:5432/?sslmode=disable"
       ports:
         - name: exporter
