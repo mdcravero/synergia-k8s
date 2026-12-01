@@ -10,10 +10,10 @@ _Last updated: 2026-10-10._
 
 | Layer | Choice |
 |---|---|
-| OS | [Talos Linux](https://www.talos.dev/) v1.11.6 |
-| Kubernetes | v1.34.1 (3 control-plane nodes + 1 worker) |
-| GitOps | [Flux CD](https://fluxcd.io/) v2.9 |
-| CNI | [Cilium](https://cilium.io/) 1.20.2 (VXLAN overlay, kube-proxy kept) |
+| OS | [Talos Linux](https://www.talos.dev/) v1.12.12 |
+| Kubernetes | v1.35.10 (3 control-plane nodes + 1 worker) |
+| GitOps | [Flux CD](https://fluxcd.io/) v2.10 |
+| CNI | [Cilium](https://cilium.io/) 1.20.5 (VXLAN overlay, kube-proxy kept) |
 | Load balancing | [MetalLB](https://metallb.io/) (L2) |
 | Ingress / TLS | [Traefik](https://traefik.io/) v3 + [cert-manager](https://cert-manager.io/) (Cloudflare DNS-01) |
 | Auth | [Authelia](https://www.authelia.com/) (forward auth, 2FA, OIDC) |
