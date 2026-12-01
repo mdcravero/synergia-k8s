@@ -229,7 +229,7 @@ spec:
 
   initContainers:
     - name: date
-      image: busybox
+      image: busybox:1.38.0
       command: ["/bin/date"]
 
   sidecars:
