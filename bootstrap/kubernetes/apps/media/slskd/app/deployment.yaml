@@ -15,7 +15,11 @@ metadata:
   name: slskd
   namespace: media
 spec:
-  replicas: 1
+  # Paused (2026-11-30) until slskd 0.26.3: 0.26.2 crashes when a download
+  # hits the 180 s remote enqueue limit (slskd/slskd#1891, fixed in #1921 but
+  # not released yet). When Renovate bumps the image, set this and Soularr's
+  # replicas back to 1.
+  replicas: 0
   strategy:
     type: Recreate
   selector:

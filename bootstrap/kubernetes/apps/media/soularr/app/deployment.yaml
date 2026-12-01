@@ -10,7 +10,8 @@ metadata:
   name: soularr
   namespace: media
 spec:
-  replicas: 1
+  # Paused together with slskd until slskd 0.26.3 (see ../../slskd).
+  replicas: 0
   strategy:
     type: Recreate
   selector:
