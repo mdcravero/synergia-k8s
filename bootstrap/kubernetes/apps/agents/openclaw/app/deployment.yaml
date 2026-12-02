@@ -22,13 +22,51 @@ spec:
       nodeSelector:
         type: wk-amd
 
+      # No fsGroup on purpose. With fsGroup the kubelet makes the whole of every
+      # volume group-writable on each mount, and OpenClaw 2026.12.x refuses that:
+      # its state migration needs client/ at 0700, and a group-writable state dir
+      # is not a safe temp root. fix-permissions below covers the one thing
+      # fsGroup was needed for, making a fresh volume's root ours.
       securityContext:
         runAsUser: 1000
         runAsGroup: 1000
-        fsGroup: 1000
         runAsNonRoot: true
 
       initContainers:
+        # Runs as root only to chown the volume roots (a fresh Longhorn volume
+        # starts as root:root 0755) and to make private what the old fsGroup
+        # pass widened. Not recursive, and a no-op once the modes are right.
+        # The state dir goes private last: root has no CAP_DAC_OVERRIDE, and
+        # DAC_READ_SEARCH only lets it look into the dirs, as on later runs.
+        - name: fix-permissions
+          image: busybox:1.38.0
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              chown 1000:1000 /home/node/.openclaw /home/node/.config/openclaw /etc/openclaw
+              for d in /home/node/.openclaw/client /home/node/.openclaw/tmp; do
+                if [ -d "$d" ]; then chmod 700 "$d"; fi
+              done
+              if [ -d /home/node/.openclaw/client ]; then
+                find /home/node/.openclaw/client -maxdepth 1 -type f -exec chmod 600 {} +
+              fi
+              chmod 700 /home/node/.openclaw
+          securityContext:
+            runAsUser: 0
+            runAsNonRoot: false
+            capabilities:
+              drop: ["ALL"]
+              add: ["CHOWN", "FOWNER", "DAC_READ_SEARCH"]
+          volumeMounts:
+            - name: data
+              mountPath: /home/node/.openclaw
+            - name: auth
+              mountPath: /home/node/.config/openclaw
+            - name: openclaw-runtime
+              mountPath: /etc/openclaw
+
         # The ConfigMap is the single source of truth for the runtime config.
         # OpenClaw keeps its own .last-good/.bak copies and, since /etc/openclaw
         # is a PVC, it would restore them over anything written externally
