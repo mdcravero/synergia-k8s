@@ -36,8 +36,8 @@ spec:
         # Runs as root only to chown the volume roots (a fresh Longhorn volume
         # starts as root:root 0755) and to make private what the old fsGroup
         # pass widened. Not recursive, and a no-op once the modes are right.
-        # The state dir goes private last: root has no CAP_DAC_OVERRIDE, and
-        # DAC_READ_SEARCH only lets it look into the dirs, as on later runs.
+        # DAC_OVERRIDE lets root into the 0700 dirs on later runs. The narrower
+        # DAC_READ_SEARCH is not allowed by the cluster's PodSecurity baseline.
         - name: fix-permissions
           image: busybox:1.38.0
           command:
@@ -58,7 +58,7 @@ spec:
             runAsNonRoot: false
             capabilities:
               drop: ["ALL"]
-              add: ["CHOWN", "FOWNER", "DAC_READ_SEARCH"]
+              add: ["CHOWN", "FOWNER", "DAC_OVERRIDE"]
           volumeMounts:
             - name: data
               mountPath: /home/node/.openclaw
