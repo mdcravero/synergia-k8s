@@ -41,6 +41,12 @@ data:
       main:
         enabled: true
         ingressClassName: traefik
+        # Without an explicit entry point Traefik attaches the router to all
+        # of them, including its own metrics entry point (:9100), where it
+        # served Prowlarr over plain HTTP. websecure is the only one used;
+        # HTTP still redirects to HTTPS at the entry point.
+        annotations:
+          traefik.ingress.kubernetes.io/router.entrypoints: websecure
         hosts:
           - host: prowlarr.synergia.net.ar
             paths:
