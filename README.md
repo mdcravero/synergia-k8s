@@ -268,14 +268,15 @@ It never evicts:
 
 - pods pinned to one node (`type=wk-amd`) or using a Longhorn volume;
 - PostgreSQL, Home Assistant, Tempo, the pushgateway and Homarr;
-- Job pods and pods younger than 1 hour;
+- Job pods and pods younger than 30 minutes;
 - anything in `kube-system`, `traefik`, `security`, `agents` or the
   infrastructure namespaces.
 
 Pods with an `emptyDir` can be evicted: in every movable pod it holds only
 scratch data.
 
-To run it on demand, for example after a power cut once every node is Ready:
+To run it on demand, for example after a power cut: wait until every node is
+Ready and the pods are at least 30 minutes old, then run:
 
 ```bash
 JOB=descheduler-manual-$(date +%s)

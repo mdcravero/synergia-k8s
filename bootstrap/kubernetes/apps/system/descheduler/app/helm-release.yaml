@@ -53,7 +53,10 @@ spec:
                 # (type=wk-amd: Jellyfin, OpenClaw, Grafana, Loki, Tempo) are
                 # never evicted.
                 nodeFit: true
-                minPodAge: 1h
+                # After a power cut every pod is new, so a manual run only
+                # helps once they pass this age. 30m leaves the Raspberry Pis
+                # time to finish pulling images after a cold start.
+                minPodAge: 30m
                 labelSelector:
                   matchExpressions:
                     # PostgreSQL (Zalando/Spilo): a restart takes Authelia,
