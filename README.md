@@ -248,6 +248,44 @@ spec:
 `reloader.stakater.com/auto: "true"` watches every ConfigMap and Secret the
 workload references.
 
+## Rebalancing (Descheduler)
+
+The scheduler places a pod only when it is created and never moves it
+afterwards. After a cold start the pods pile onto the first node that becomes
+Ready. On 2026-12-04 that left synergia-05 at ~90% memory requests, and the
+node thrashed until pods were moved by hand.
+
+The [descheduler](https://github.com/kubernetes-sigs/descheduler)
+([helm-release.yaml](bootstrap/kubernetes/apps/system/descheduler/app/helm-release.yaml))
+runs as a CronJob every hour from 02:00 to 07:00 (ART). It uses the
+`LowNodeUtilization` plugin on **memory requests**, not live usage:
+
+- It acts only if some node is above 70% and some node is below 50%.
+- It evicts at most 3 pods per run, and only pods that fit on another node
+  (`nodeFit`). The scheduler then places them on the emptiest node.
+
+It never evicts:
+
+- pods pinned to one node (`type=wk-amd`) or using a Longhorn volume;
+- PostgreSQL, Home Assistant, Tempo, the pushgateway and Homarr;
+- Job pods and pods younger than 1 hour;
+- anything in `kube-system`, `traefik`, `security`, `agents` or the
+  infrastructure namespaces.
+
+Pods with an `emptyDir` can be evicted: in every movable pod it holds only
+scratch data.
+
+To run it on demand, for example after a power cut once every node is Ready:
+
+```bash
+JOB=descheduler-manual-$(date +%s)
+kubectl --context admin@synergia-k8s -n kube-system create job --from=cronjob/descheduler "$JOB"
+kubectl --context admin@synergia-k8s -n kube-system logs -f "job/$JOB"
+```
+
+The log lists each node as underutilized, appropriately utilized or
+overutilized, followed by every eviction.
+
 ## Dependency Updates (Renovate)
 
 Renovate runs in-cluster as a daily CronJob, using
@@ -278,7 +316,7 @@ bootstrap/kubernetes/apps/
 ├── flux-system/        # Flux sync configuration (gotk-sync)
 ├── namespaces/         # All namespace definitions
 ├── secrets/            # SOPS-encrypted secrets
-├── system/             # cert-manager, metrics-server, Reloader
+├── system/             # cert-manager, metrics-server, Reloader, descheduler
 ├── network/
 │   ├── metallb/        # L2 load balancer
 │   ├── traefik/        # Ingress controller + Authelia middlewares
@@ -303,7 +341,7 @@ bootstrap/kubernetes/apps/
 ```
 flux-system
 apps-namespaces
-├── apps-system                  (cert-manager, metrics-server, Reloader)
+├── apps-system                  (cert-manager, metrics-server, Reloader, descheduler)
 ├── apps-secrets-config          (SOPS)
 └── apps-metallb-install
     └── apps-network             (MetalLB config, Traefik, CoreDNS policies)

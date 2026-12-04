@@ -1,0 +1,125 @@
+---
+# Descheduler: moves unpinned pods off a node whose memory requests are too
+# high, so the scheduler can place them on an emptier node.
+#
+# Why: the scheduler only balances when a pod is created. After a cold start
+# (power cut) the pods pile onto the first node that becomes Ready. On
+# 2026-12-04 synergia-05 reached ~90% memory requests and thrashed: no page
+# cache left, liveness probes and leader leases timed out, and 13 containers
+# restarted. Moving pods by hand fixed it; this does the same automatically.
+#
+# Policy: LowNodeUtilization on memory requests only (not live usage). It acts
+# only when at least one node is above 70% and at least one is below 50%, and
+# evicts at most 3 pods per run, hourly from 02:00 to 07:00.
+# Manual run (after a power cut, once every node is Ready):
+#   kubectl --context admin@synergia-k8s -n kube-system create job --from=cronjob/descheduler descheduler-manual-$(date +%s)
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: descheduler
+  namespace: kube-system
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: descheduler
+      version: 0.37.0
+      sourceRef:
+        kind: HelmRepository
+        name: descheduler
+        namespace: kube-system
+      interval: 1m
+  values:
+    kind: CronJob
+    schedule: "0 2-7 * * *"
+    timeZone: America/Argentina/Cordoba
+    startingDeadlineSeconds: 300
+    # Also applies to manual jobs created from the CronJob, which the
+    # history limits do not clean up. Logs stay in Loki.
+    ttlSecondsAfterFinished: 86400
+    resources:
+      requests:
+        cpu: 20m
+        memory: 64Mi
+    deschedulerPolicy:
+      maxNoOfPodsToEvictTotal: 3
+      profiles:
+        - name: rebalance
+          pluginConfig:
+            - name: DefaultEvictor
+              args:
+                # Only evict a pod if it fits on another node (node selector,
+                # affinity, taints, free requests). Pods pinned to one node
+                # (type=wk-amd: Jellyfin, OpenClaw, Grafana, Loki, Tempo) are
+                # never evicted.
+                nodeFit: true
+                minPodAge: 1h
+                labelSelector:
+                  matchExpressions:
+                    # PostgreSQL (Zalando/Spilo): a restart takes Authelia,
+                    # Homebox, the finance apps and the HA recorder down.
+                    # Its PDB already blocks eviction; this keeps it explicit.
+                    - key: application
+                      operator: NotIn
+                      values: [spilo]
+                    - key: app
+                      operator: NotIn
+                      values: [home-assistant]
+                    # prometheus-pushgateway and homarr have no requests
+                    # (BestEffort). The descheduler evicts BestEffort pods
+                    # first, but moving them frees no requests, so they would
+                    # waste the eviction budget. The pushgateway also loses
+                    # every pushed metric on restart.
+                    # tempo keeps all traces in an emptyDir; it is pinned to
+                    # synergia-05 already, listed here in case that changes.
+                    - key: app.kubernetes.io/name
+                      operator: NotIn
+                      values: [prometheus-pushgateway, homarr, tempo]
+                    # Backup and Renovate jobs run in the same window.
+                    - key: batch.kubernetes.io/job-name
+                      operator: DoesNotExist
+                podProtections:
+                  # Allow pods with emptyDir: in every movable pod it holds
+                  # only scratch data (/tmp, the s6 /run of LinuxServer images,
+                  # config rendered by an init container).
+                  defaultDisabled:
+                    - PodsWithLocalStorage
+                  # Longhorn volumes are RWO and tied to one node: never move
+                  # their pods.
+                  extraEnabled:
+                    - PodsWithPVC
+                  config:
+                    PodsWithPVC:
+                      protectedStorageClasses:
+                        - name: longhorn
+            - name: LowNodeUtilization
+              args:
+                # Percent of allocatable memory requested. Resources not
+                # listed (cpu, pods) default to 100, so they never count.
+                thresholds:
+                  memory: 50
+                targetThresholds:
+                  memory: 70
+                evictableNamespaces:
+                  exclude:
+                    - kube-system
+                    - kube-public
+                    - kube-node-lease
+                    - default
+                    - flux-system
+                    - cilium-secrets
+                    - cert-manager
+                    - metallb-system
+                    - longhorn-system
+                    - nfs-storage
+                    - backup-system
+                    # Single-replica front door: an eviction cuts all
+                    # external access and SSO.
+                    - traefik
+                    - security
+                    # OpenClaw: pinned and Longhorn-backed; listed for clarity.
+                    - agents
+          plugins:
+            balance:
+              enabled:
+                - LowNodeUtilization
