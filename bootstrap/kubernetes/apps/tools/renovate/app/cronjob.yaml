@@ -16,7 +16,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: renovate
-              image: renovate/renovate:45.3.2
+              image: renovate/renovate:45.14.1
               imagePullPolicy: IfNotPresent
               resources:
                 requests:
