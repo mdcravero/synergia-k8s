@@ -116,10 +116,7 @@ spec:
             runAsGroup: 1000
           ports:
             - containerPort: 18780
-          # fork starts one socat process per connection, and the container's
-          # memory includes their socket buffers. It idles at ~1 MB, but
-          # opening the Control UI (WebSocket plus parallel requests) went
-          # past the old 32Mi limit and got OOM-killed (2026-12-05).
+          # One process per connection (fork): Control UI bursts need headroom.
           resources:
             requests:
               cpu: 10m
