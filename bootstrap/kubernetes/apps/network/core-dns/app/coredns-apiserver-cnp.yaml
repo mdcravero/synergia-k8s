@@ -15,9 +15,6 @@
 # - Those node addresses carry the kube-apiserver identity, and ipBlock rules
 #   never match cluster nodes.
 # The entity matches regardless of which control-plane node serves the call.
-#
-# Inert until Phase 6 of network/cilium/MIGRATION-FROM-FLANNEL.md, while
-# policyEnforcementMode is "never".
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

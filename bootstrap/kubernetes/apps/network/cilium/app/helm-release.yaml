@@ -1,8 +1,5 @@
 ---
-# Cilium, the cluster's CNI. Installed by hand with Helm on 2026-09-28 for the
-# flannel migration (MIGRATION-FROM-FLANNEL.md) and adopted by Flux in Phase
-# 6.3: a HelmRelease whose release name and namespace match an existing release
-# upgrades that release instead of installing a new one.
+# Cilium, the cluster's CNI.
 #
 # Never delete this HelmRelease and never change releaseName: helm-controller
 # would uninstall Cilium, which takes down all pod networking. The prune
@@ -68,11 +65,7 @@ spec:
     tunnelProtocol: vxlan
     tunnelPort: 8472
 
-    # NetworkPolicies are enforced: a pod selected by a policy only gets the
-    # traffic its rules allow, and pods without a policy stay allow-all. Audit
-    # mode ran from 2026-10-12 to 2026-10-13 with no AUDIT verdicts (Phase 6.6
-    # of MIGRATION-FROM-FLANNEL.md). To debug a suspected policy drop, set
-    # policyAuditMode back to true; rollOutCiliumPods restarts the agents.
+    # To debug a suspected policy drop, set policyAuditMode: true.
     policyEnforcementMode: "default"
     policyAuditMode: false
 
