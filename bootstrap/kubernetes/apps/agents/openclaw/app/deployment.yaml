@@ -116,13 +116,14 @@ spec:
             runAsGroup: 1000
           ports:
             - containerPort: 18780
+          # One process per connection (fork): Control UI bursts need headroom.
           resources:
             requests:
               cpu: 10m
               memory: 16Mi
             limits:
               cpu: 50m
-              memory: 32Mi
+              memory: 128Mi
 
         - name: openclaw
           image: ghcr.io/openclaw/openclaw:2026.12.3
