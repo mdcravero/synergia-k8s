@@ -1,0 +1,30 @@
+---
+# Longhorn UI: ingress from Traefik only.
+#
+# The UI's nginx proxies the Longhorn API with no authentication: anything
+# that reaches it can delete volumes and backups. People reach it through
+# Traefik behind Authelia (ingress.yaml). Before this policy, any pod in the
+# cluster could reach it directly, so one compromised public app was enough.
+#
+# The chart's own NetworkPolicies cover the manager, instance managers and
+# webhooks, not the UI. Kubelet probes come from the node itself, which Cilium
+# always admits. A blocked client shows up in CiliumPolicyDrops with
+# destination longhorn-system/longhorn-ui.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: longhorn-ui-ingress
+  namespace: longhorn-system
+spec:
+  description: "Longhorn UI: ingress from Traefik only"
+  endpointSelector:
+    matchLabels:
+      app: longhorn-ui
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: traefik
+      toPorts:
+        - ports:
+            - port: "8000"
+              protocol: TCP

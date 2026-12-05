@@ -4,3 +4,4 @@ resources:
   - helm-source.yaml
   - helm-release.yaml
   - ingress.yaml
+  - networkpolicy-hubble.yaml
