@@ -1,11 +1,7 @@
 ---
 # Longhorn, confined to synergia-05 for now.
 #
-# Only synergia-05 has the Talos prerequisites (iscsi-tools, util-linux-tools)
-# and a dedicated disk: the eMMC, mounted by a Talos UserVolumeConfig at
-# /var/mnt/longhorn. The RPi4 control-plane nodes get the extensions during the
-# Cilium migration's Phase 5; until then every Longhorn component is pinned to
-# the worker, and a pod can only use a Longhorn volume if it runs there too.
+# Every component is pinned to synergia-05; pods using a Longhorn volume must run there.
 #
 # Several chart defaults would reach beyond this node, so each is overridden on
 # purpose rather than left implicit:

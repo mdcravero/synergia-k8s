@@ -856,7 +856,7 @@ data:
                   severity: warning
                 annotations:
                   summary: "talosconfig client cert expires in {{ $value }} days"
-                  description: "Renew it: see bootstrap/kubernetes/apps/tools/backup/TALOSCONFIG-CERT-RENEWAL.md in synergia-k8s. Backups (etcd-backup) will start failing once it expires."
+                  description: "Renew the client cert and update the talosconfig Secret. etcd-backup fails once it expires."
           - name: postgresql
             rules:
               - alert: PostgresqlExporterUnreachable

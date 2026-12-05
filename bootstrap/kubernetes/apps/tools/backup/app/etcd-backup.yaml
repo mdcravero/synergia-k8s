@@ -1,12 +1,5 @@
 ---
-# Prerequisite: create the Secret with the talosconfig before enabling this CronJob.
-#
-#   kubectl create secret generic talosconfig \
-#     --from-file=config=/path/to/synergia-k8s-talos/talosconfig \
-#     -n backup-system
-#
-# Or via External Secrets (recommended for GitOps).
-# The Secret must have a "config" key with the talosconfig content.
+# Needs the talosconfig Secret (apps/secrets/secret-talosconfig.yaml, key "config").
 ---
 apiVersion: batch/v1
 kind: CronJob
