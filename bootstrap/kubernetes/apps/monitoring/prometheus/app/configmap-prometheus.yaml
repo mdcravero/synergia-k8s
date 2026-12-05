@@ -1169,13 +1169,31 @@ data:
               # Since 2026-12-05 it reads Hubble's drop metric, which carries
               # the source and destination workload ("namespace/deployment"
               # or "reserved:world", "reserved:host"...), so the message says
-              # who was blocked instead of only the node. A pair's counter
-              # appears with its first drop, and increase() needs a second
-              # one: a single lone packet does not fire, a retrying client
-              # does.
+              # who was blocked instead of only the node. A source or
+              # destination without "/" is a pod on another node (see
+              # hubble.metrics in the cilium HelmRelease).
+              # A pair's counter appears with its first drop, and increase()
+              # skips a series' first sample: a burst that lands within one
+              # scrape (a client that gives up after a few retries) never
+              # fired (2026-12-05 test). The second half fires on any pair
+              # that did not exist 10 minutes ago. It waits until Prometheus
+              # has been up 15 minutes: after a restart with a gap of more
+              # than 5 minutes in the data, every pair looks new. From
+              # 2026-11-28 to 2026-12-05 this half matched 4 times besides
+              # the test, all real drops (ICMP to and from agents,
+              # flux-system and tools).
               - alert: CiliumPolicyDrops
                 expr: |
                   sum by (source, destination, protocol) (increase(hubble_drop_total{reason="POLICY_DENIED"}[10m])) > 0
+                  or
+                  (
+                    (
+                      sum by (source, destination, protocol) (hubble_drop_total{reason="POLICY_DENIED"})
+                      unless
+                      sum by (source, destination, protocol) (hubble_drop_total{reason="POLICY_DENIED"} offset 10m)
+                    )
+                    and on() (time() - process_start_time_seconds{job="prometheus"} > 900)
+                  )
                 for: 0m
                 keep_firing_for: 1h
                 labels:
@@ -1190,10 +1208,20 @@ data:
               # benign bursts (2026-11-25/26: ~32k drops in 36 hours). Anything
               # else hitting the denylist is an app reaching for the LAN, a
               # node admin port or a MetalLB IP, which is the one mistake
-              # contain-egress turns into a silent failure.
+              # contain-egress turns into a silent failure. Same new-pair half
+              # as CiliumPolicyDrops, for the same reason.
               - alert: CiliumDenylistDrops
                 expr: |
                   sum by (source, destination, protocol) (increase(hubble_drop_total{reason="POLICY_DENY", source!~"media/trans-.*"}[10m])) > 0
+                  or
+                  (
+                    (
+                      sum by (source, destination, protocol) (hubble_drop_total{reason="POLICY_DENY", source!~"media/trans-.*"})
+                      unless
+                      sum by (source, destination, protocol) (hubble_drop_total{reason="POLICY_DENY", source!~"media/trans-.*"} offset 10m)
+                    )
+                    and on() (time() - process_start_time_seconds{job="prometheus"} > 900)
+                  )
                 for: 0m
                 keep_firing_for: 1h
                 labels:

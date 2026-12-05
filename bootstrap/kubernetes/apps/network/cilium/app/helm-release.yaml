@@ -108,6 +108,11 @@ spec:
       # series survive pod restarts and stay bounded (about 70 workloads,
       # only the pairs that actually talk). Added 2026-12-05; before, flow and
       # icmp had no context and drop had namespaces only.
+      # Each agent knows the workload of the pods on its own node only. For
+      # a pod on another node it falls back to the namespace ("media"
+      # instead of "media/sonarr"): an ingress drop names the client's
+      # namespace, an egress drop the server's. Without the fallback that
+      # side was empty (2026-12-05: about 40% of flow series).
       # dns only counts lookups that go through Cilium's DNS proxy, i.e. pods
       # selected by a policy with DNS rules (today only OpenClaw). That keeps
       # the query label (one series per resolved name) bounded, and Prometheus
@@ -115,10 +120,10 @@ spec:
       metrics:
         enabled:
           - dns:query;ignoreAAAA;sourceContext=namespace
-          - drop:sourceContext=workload|reserved-identity;destinationContext=workload|reserved-identity
+          - drop:sourceContext=workload|namespace|reserved-identity;destinationContext=workload|namespace|reserved-identity
           - tcp
-          - flow:sourceContext=workload|reserved-identity;destinationContext=workload|reserved-identity
-          - icmp:sourceContext=workload|reserved-identity;destinationContext=workload|reserved-identity
+          - flow:sourceContext=workload|namespace|reserved-identity;destinationContext=workload|namespace|reserved-identity
+          - icmp:sourceContext=workload|namespace|reserved-identity;destinationContext=workload|namespace|reserved-identity
 
     # --- Metrics and rollouts ----------------------------------------------------
     # Agent metrics on :9962, scraped by the "cilium-agent" job. The agents run
