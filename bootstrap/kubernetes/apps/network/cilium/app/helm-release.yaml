@@ -12,8 +12,8 @@
 # Values started as a verbatim copy of the migration's helm-values-migration.yaml
 # (identical to the live release on 2026-10-12; removed in Phase 6.7, last in
 # commit 6d8a68a0). Phase 6.4 then took Cilium out of
-# migration mode: it writes its own CNI config, and policies are evaluated in
-# audit mode.
+# migration mode: it writes its own CNI config. Policies are enforced since
+# 2026-10-13 (see policyEnforcementMode below).
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
@@ -99,9 +99,15 @@ spec:
       ui:
         enabled: true
       # Flow metrics on :9965 of every agent, scraped by the "hubble" job in
-      # monitoring/prometheus. Drops carry the source and destination
-      # namespace, which is what the policy-drop alert reports. Kept small for
-      # the RPi4s: no per-pod labels.
+      # monitoring/prometheus.
+      # drop, flow and icmp carry the source and destination workload
+      # ("namespace/deployment", or "reserved:world", "reserved:host"...
+      # outside pods). The policy-drop alerts report it, the denylist alert
+      # tells Transmission's peers apart from a misconfigured app, and flow
+      # maps who talks to whom, which an allowlist needs. Workloads, not pods:
+      # series survive pod restarts and stay bounded (about 70 workloads,
+      # only the pairs that actually talk). Added 2026-12-05; before, flow and
+      # icmp had no context and drop had namespaces only.
       # dns only counts lookups that go through Cilium's DNS proxy, i.e. pods
       # selected by a policy with DNS rules (today only OpenClaw). That keeps
       # the query label (one series per resolved name) bounded, and Prometheus
@@ -109,10 +115,10 @@ spec:
       metrics:
         enabled:
           - dns:query;ignoreAAAA;sourceContext=namespace
-          - drop:sourceContext=namespace;destinationContext=namespace
+          - drop:sourceContext=workload|reserved-identity;destinationContext=workload|reserved-identity
           - tcp
-          - flow
-          - icmp
+          - flow:sourceContext=workload|reserved-identity;destinationContext=workload|reserved-identity
+          - icmp:sourceContext=workload|reserved-identity;destinationContext=workload|reserved-identity
 
     # --- Metrics and rollouts ----------------------------------------------------
     # Agent metrics on :9962, scraped by the "cilium-agent" job. The agents run
