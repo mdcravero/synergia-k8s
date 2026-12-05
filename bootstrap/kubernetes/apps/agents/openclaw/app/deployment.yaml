@@ -156,6 +156,11 @@ spec:
                 secretKeyRef:
                   name: secret-openclaw
                   key: HA_TOKEN
+            - name: TELEGRAM_OWNER_ID
+              valueFrom:
+                secretKeyRef:
+                  name: secret-openclaw
+                  key: TELEGRAM_OWNER_ID
             - name: GEMINI_API_KEY
               valueFrom:
                 secretKeyRef:

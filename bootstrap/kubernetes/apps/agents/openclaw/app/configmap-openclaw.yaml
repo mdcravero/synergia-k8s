@@ -50,15 +50,15 @@ data:
       },
 
       commands: {
-        ownerAllowFrom: ["telegram:535462698"],
+        ownerAllowFrom: ["telegram:${TELEGRAM_OWNER_ID}"],
       },
 
       channels: {
         telegram: {
           enabled: true,
           dmPolicy: "allowlist",
-          allowFrom: [535462698],
-          groupAllowFrom: [535462698],
+          allowFrom: ["${TELEGRAM_OWNER_ID}"],
+          groupAllowFrom: ["${TELEGRAM_OWNER_ID}"],
         }
       },
 

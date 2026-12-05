@@ -6,7 +6,6 @@ metadata:
 spec:
   acme:
     server: https://acme-v02.api.letsencrypt.org/directory
-    email: synergia.soporte@gmail.com
     privateKeySecretRef:
       name: letsencrypt-prod-account-key
     solvers:
