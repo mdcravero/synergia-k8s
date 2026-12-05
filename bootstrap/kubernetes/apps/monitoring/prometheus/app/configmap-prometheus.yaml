@@ -1166,16 +1166,53 @@ data:
               # sent its own FIRING/RESOLVED pair to Telegram (2026-10-20).
               # Now a wave fires once, stays firing until an hour passes
               # without drops, and the warning route repeats it every 24h.
+              # Since 2026-12-05 it reads Hubble's drop metric, which carries
+              # the source and destination workload ("namespace/deployment"
+              # or "reserved:world", "reserved:host"...), so the message says
+              # who was blocked instead of only the node. A pair's counter
+              # appears with its first drop, and increase() needs a second
+              # one: a single lone packet does not fire, a retrying client
+              # does.
               - alert: CiliumPolicyDrops
                 expr: |
-                  sum by (instance) (increase(cilium_drop_count_total{reason="Policy denied"}[10m])) > 0
+                  sum by (source, destination, protocol) (increase(hubble_drop_total{reason="POLICY_DENIED"}[10m])) > 0
                 for: 0m
                 keep_firing_for: 1h
                 labels:
                   severity: warning
                 annotations:
-                  summary: "{{ $labels.instance }}: Cilium is dropping traffic by policy ({{ $value | printf \"%.0f\" }} packets in the last 10 minutes when it fired)"
-                  description: "A NetworkPolicy is denying traffic. hubble_drop_total{reason=~\"POLICY_DENIED|Policy denied\"} has the source and destination namespaces, and the Hubble UI or hubble observe --verdict DROPPED shows the flows. Fix the policy or the client. To stop dropping while debugging, set policyAuditMode: true in the cilium HelmRelease. Resolves after an hour without drops."
+                  summary: "Cilium is dropping {{ $labels.protocol }} from {{ $labels.source }} to {{ $labels.destination }} by policy ({{ $value | printf \"%.0f\" }} packets in the last 10 minutes when it fired)"
+                  description: "A NetworkPolicy is denying traffic: a policy that does not allow it selects the source (egress) or the destination (ingress). The Hubble UI or hubble observe --verdict DROPPED shows the flows. Fix the policy or the client. To stop dropping while debugging, set policyAuditMode: true in the cilium HelmRelease. Resolves after an hour without drops."
+              # egressDeny rules (contain-egress in media, security and
+              # traefik) drop as POLICY_DENY ("Policy denied by denylist"),
+              # which CiliumPolicyDrops does not count. Transmission is left
+              # out: its peers include private IPs, and it hits the denylist in
+              # benign bursts (2026-11-25/26: ~32k drops in 36 hours). Anything
+              # else hitting the denylist is an app reaching for the LAN, a
+              # node admin port or a MetalLB IP, which is the one mistake
+              # contain-egress turns into a silent failure.
+              - alert: CiliumDenylistDrops
+                expr: |
+                  sum by (source, destination, protocol) (increase(hubble_drop_total{reason="POLICY_DENY", source!~"media/trans-.*"}[10m])) > 0
+                for: 0m
+                keep_firing_for: 1h
+                labels:
+                  severity: warning
+                annotations:
+                  summary: "{{ $labels.source }} is hitting the egress denylist ({{ $labels.protocol }} to {{ $labels.destination }}, {{ $value | printf \"%.0f\" }} packets in the last 10 minutes when it fired)"
+                  description: "An app in a namespace with contain-egress tried to reach the home LAN, a node admin port or a MetalLB IP. Usually a client configured with a LoadBalancer IP: use the Service name (svc.cluster.local) instead. hubble observe --verdict DROPPED --namespace <ns> shows the destination IP and port. Resolves after an hour without drops."
+              # A policy the agent cannot import leaves its endpoints on the
+              # previous rules, so the repo and the datapath disagree with no
+              # other symptom. 0 failures from 2026-11-20 to 2026-12-05.
+              - alert: CiliumPolicyImportFailed
+                expr: |
+                  sum by (instance) (increase(cilium_policy_change_total{outcome="fail"}[15m])) > 0
+                for: 0m
+                labels:
+                  severity: warning
+                annotations:
+                  summary: "{{ $labels.instance }}: the Cilium agent failed to import a network policy"
+                  description: "The agent's logs say which policy and why (Loki: {container=\"cilium-agent\"} |= \"policy\" |= \"level=error\"). Check the CiliumNetworkPolicy or NetworkPolicy changed last; Flux applied it, but the datapath still runs the previous rules."
               - alert: CiliumNodeUnreachable
                 expr: |
                   max by (instance) (cilium_unreachable_health_endpoints) > 0

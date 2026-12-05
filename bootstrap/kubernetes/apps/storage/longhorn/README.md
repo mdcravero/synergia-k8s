@@ -70,9 +70,10 @@ kubectl get backups.longhorn.io -n longhorn-system        # backups taken
 kubectl get recurringjobs.longhorn.io -n longhorn-system  # schedules
 ```
 
-Anything that can reach the `longhorn-frontend` Service inside the cluster can
-use the API unauthenticated, since flannel enforces no NetworkPolicy. Restrict
-it once Cilium enforces policies.
+The UI proxies the API unauthenticated. Since 2026-12-05 only Traefik can
+reach it (`app/networkpolicy.yaml`); any other client of `longhorn-frontend`
+is dropped and fires `CiliumPolicyDrops`. To use the API from a pod, add it
+to that policy.
 
 ## Caveat: the webhook and synergia-05 downtime
 

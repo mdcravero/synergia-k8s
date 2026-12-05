@@ -1,0 +1,58 @@
+---
+# Hubble UI and Relay: ingress from their real clients only.
+#
+# Relay serves every flow in the cluster over gRPC with no authentication,
+# and the UI shows the same data. People reach the UI through Traefik behind
+# Authelia (ingress.yaml). Before this policy, any pod in the cluster could
+# read every flow from either of them directly.
+#
+# - hubble-ui: Traefik only, on the nginx port (Service 80 -> 8081).
+# - hubble-relay: the UI's backend, plus `hubble observe` run from a cilium
+#   agent. The agents are on hostNetwork, so they arrive as host (same node)
+#   or remote-node (another node), on the Relay port (Service 80 -> 4245).
+#
+# Kubelet probes come from the node itself, which Cilium always admits.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: hubble-ingress
+  namespace: kube-system
+spec:
+  description: "Hubble UI from Traefik; Relay from the UI and the nodes"
+  endpointSelector:
+    matchLabels:
+      k8s-app: hubble-ui
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: traefik
+      toPorts:
+        - ports:
+            - port: "8081"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: hubble-relay-ingress
+  namespace: kube-system
+spec:
+  description: "Hubble Relay: ingress from the Hubble UI and the nodes"
+  endpointSelector:
+    matchLabels:
+      k8s-app: hubble-relay
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s-app: hubble-ui
+      toPorts:
+        - ports:
+            - port: "4245"
+              protocol: TCP
+    - fromEntities:
+        - host
+        - remote-node
+      toPorts:
+        - ports:
+            - port: "4245"
+              protocol: TCP
