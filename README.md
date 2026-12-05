@@ -11,7 +11,7 @@ _Last updated: 2026-10-10._
 | Layer | Choice |
 |---|---|
 | OS | [Talos Linux](https://www.talos.dev/) v1.13.13 |
-| Kubernetes | v1.35.10 (3 control-plane nodes + 1 worker) |
+| Kubernetes | v1.36.7 (3 control-plane nodes + 1 worker) |
 | GitOps | [Flux CD](https://fluxcd.io/) v2.10 |
 | CNI | [Cilium](https://cilium.io/) 1.20.5 (VXLAN overlay, kube-proxy kept) |
 | Load balancing | [MetalLB](https://metallb.io/) (L2) |
