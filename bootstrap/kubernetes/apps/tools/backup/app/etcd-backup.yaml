@@ -81,7 +81,7 @@ spec:
             env:
             # Keep in step with the Talos version on the nodes (synergia-k8s-talos).
             - name: TALOS_VERSION
-              value: "v1.12.12"
+              value: "v1.13.13"
             - name: TALOS_ENDPOINT
               value: "10.42.20.4"          # Cluster VIP
             - name: TALOS_NODE
