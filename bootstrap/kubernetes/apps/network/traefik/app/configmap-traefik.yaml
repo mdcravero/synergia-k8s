@@ -7,9 +7,7 @@ metadata:
 data:
   values.yaml: |-
 
-    # INFO, not DEBUG: DEBUG logs every router and middleware decision for
-    # internet-facing traffic, a lot of volume in Loki for no daily use.
-    # Switch back temporarily when debugging routing.
+    # INFO: DEBUG logs every routing decision; use it only while debugging.
     log:
       level: INFO
 
@@ -26,12 +24,7 @@ data:
         serviceMonitor:
           enabled: false
 
-    # Traces to Tempo (monitoring/tempo) over OTLP HTTP, every request: about
-    # 24k a day (2026-11-28). Query parameters are redacted by default and no
-    # headers are captured, so tokens in URLs or headers stay out of the
-    # traces. Traefik's own dashboard and API (addInternals) are not traced.
-    # The JSON access log gets trace_id and span_id, which link a log line
-    # to its trace in Grafana.
+    # Every request is traced; query parameters are redacted and no headers are captured by default.
     tracing:
       sampleRate: 1.0
       otlp:
@@ -44,16 +37,9 @@ data:
     additionalArguments:
       - "--api.insecure=false"
       - "--api.dashboard=true"
-      # Traefik 3.8 warns about both settings below until they are explicit.
-      # Drop request headers whose names alias another header (Remote_User,
-      # Remote.User for Remote-User). ForwardAuth only manages the canonical
-      # Remote-* headers it sets from Authelia, so a backend that normalizes
-      # header names could otherwise read a client-forged identity. Applies
-      # to every entry point (web, websecure, traefik).
+      # Drops headers that alias another (Remote_User for Remote-User), so a forged identity cannot slip past ForwardAuth.
       - "--global.aliasHeadersStrategy=delete"
-      # Keep the legacy router/service names: they are the labels in the
-      # Traefik metrics and dashboards, and Ingress annotations reference
-      # middlewares as namespace-name@kubernetescrd. true would rename them.
+      # Legacy names: metric labels and namespace-name@kubernetescrd references depend on them.
       - "--providers.kubernetescrd.safeNaming=false"
 
     providers:
@@ -90,8 +76,7 @@ data:
     service:
       enabled: true
       single: true
-      # The chart reads the type from spec; a top-level service.type was
-      # never a chart value, and chart 42.3.1's schema rejects it.
+      # The chart takes the type from spec; a top-level service.type fails its schema.
       spec:
         type: LoadBalancer
         loadBalancerIP: "10.42.20.40"

@@ -1,16 +1,5 @@
 ---
-# Cilium, the cluster's CNI.
-#
-# Never delete this HelmRelease and never change releaseName: helm-controller
-# would uninstall Cilium, which takes down all pod networking. The prune
-# annotation keeps Flux from deleting it if it disappears from Git. To stop
-# reconciling, suspend it.
-#
-# Values started as a verbatim copy of the migration's helm-values-migration.yaml
-# (identical to the live release on 2026-10-12; removed in Phase 6.7, last in
-# commit 6d8a68a0). Phase 6.4 then took Cilium out of
-# migration mode: it writes its own CNI config. Policies are enforced since
-# 2026-10-13 (see policyEnforcementMode below).
+# Never delete this HelmRelease or change releaseName: that uninstalls the CNI. Suspend it instead.
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
@@ -36,11 +25,7 @@ spec:
       remediateLastFailure: true
       strategy: rollback
   values:
-    # --- IPAM and overlay -----------------------------------------------------
-    # One /24 per node out of 10.245.0.0/16, allocated by the Cilium operator.
-    # The range dates from the migration, when flannel held 10.244.0.0/16. Talos'
-    # cluster.network.podSubnets still says 10.244.0.0/16; cluster-pool IPAM
-    # does not use it.
+    # cluster-pool IPAM ignores Talos' cluster.network.podSubnets.
     ipam:
       mode: cluster-pool
       operator:
@@ -48,19 +33,13 @@ spec:
           - "10.245.0.0/16"
         clusterPoolIPv4MaskSize: 24
 
-    # Restart pods that Cilium does not manage (no CiliumEndpoint), so a pod
-    # can never be left on a stale network. It was off during the migration to
-    # leave flannel's pods alone.
     operator:
       unmanagedPodWatcher:
         restart: true
-      # Restart the operator when cilium-config changes (it reads it only at
-      # startup). Its metrics on :9963 are on by default.
+      # Restarts the operator on cilium-config changes; it reads the config only at startup.
       rollOutPods: true
 
-    # VXLAN on Cilium's default port. Pinned rather than left to a chart
-    # default: changing the tunnel port on a live cluster is disruptive. (During
-    # the migration flannel ran alongside on 4789.)
+    # Pinned: changing the tunnel port on a live cluster is disruptive.
     routingMode: tunnel
     tunnelProtocol: vxlan
     tunnelPort: 8472
@@ -73,43 +52,17 @@ spec:
     bpf:
       hostLegacyRouting: true
 
-    # Cilium writes its own CNI config (05-cilium.conflist) and is the only CNI
-    # on the nodes. During the migration a CiliumNodeConfig did this per node.
-    # uninstall: false keeps a restarting agent from deleting the conflist,
-    # which would leave new pods on that node without networking.
+    # uninstall: false keeps a restarting agent from deleting its CNI config.
     cni:
       customConf: false
       uninstall: false
 
-    # --- Hubble ------------------------------------------------------------------
-    # The agents' Hubble server is on by default (port 4244). Relay gathers flows
-    # from all four agents, and the UI draws the service map from them. The UI
-    # has no login of its own: ingress.yaml puts it behind Authelia (two_factor,
-    # group admins only), because it shows every flow in the cluster.
     hubble:
       relay:
         enabled: true
       ui:
         enabled: true
-      # Flow metrics on :9965 of every agent, scraped by the "hubble" job in
-      # monitoring/prometheus.
-      # drop, flow and icmp carry the source and destination workload
-      # ("namespace/deployment", or "reserved:world", "reserved:host"...
-      # outside pods). The policy-drop alerts report it, the denylist alert
-      # tells Transmission's peers apart from a misconfigured app, and flow
-      # maps who talks to whom, which an allowlist needs. Workloads, not pods:
-      # series survive pod restarts and stay bounded (about 70 workloads,
-      # only the pairs that actually talk). Added 2026-12-05; before, flow and
-      # icmp had no context and drop had namespaces only.
-      # Each agent knows the workload of the pods on its own node only. For
-      # a pod on another node it falls back to the namespace ("media"
-      # instead of "media/sonarr"): an ingress drop names the client's
-      # namespace, an egress drop the server's. Without the fallback that
-      # side was empty (2026-12-05: about 40% of flow series).
-      # dns only counts lookups that go through Cilium's DNS proxy, i.e. pods
-      # selected by a policy with DNS rules (today only OpenClaw). That keeps
-      # the query label (one series per resolved name) bounded, and Prometheus
-      # keeps the history the Hubble ring buffer cannot.
+      # Workload context keeps series bounded across pod restarts; dns only sees pods behind Cilium's DNS proxy.
       metrics:
         enabled:
           - dns:query;ignoreAAAA;sourceContext=namespace
@@ -118,30 +71,23 @@ spec:
           - flow:sourceContext=workload|namespace|reserved-identity;destinationContext=workload|namespace|reserved-identity
           - icmp:sourceContext=workload|namespace|reserved-identity;destinationContext=workload|namespace|reserved-identity
 
-    # --- Metrics and rollouts ----------------------------------------------------
-    # Agent metrics on :9962, scraped by the "cilium-agent" job. The agents run
-    # on hostNetwork, so the targets are node IPs.
     prometheus:
       enabled: true
 
-    # A cilium-config change rolls the agents by itself (a checksum annotation on
-    # the pod template), one node at a time. Agents read their config only at
-    # startup; before this, every values change needed a hand restart.
+    # Rolls the agents one node at a time on cilium-config changes; they read it only at startup.
     rollOutCiliumPods: true
     updateStrategy:
       type: RollingUpdate
       rollingUpdate:
         maxUnavailable: 1
 
-    # --- Talos requirements ---------------------------------------------------
-    # Talos provides cgroupv2 and bpffs itself; letting Cilium mount them fails.
+    # Talos mounts cgroupv2 and bpffs itself; Cilium mounting them fails.
     cgroup:
       autoMount:
         enabled: false
       hostRoot: /sys/fs/cgroup
 
-    # Talos refuses to let workloads load kernel modules, so SYS_MODULE must be
-    # dropped. The rest is the capability set Cilium needs to function.
+    # Talos forbids loading kernel modules, so SYS_MODULE is left out.
     securityContext:
       capabilities:
         ciliumAgent:
@@ -161,34 +107,14 @@ spec:
           - SYS_ADMIN
           - SYS_RESOURCE
 
-    # NIC names are not uniform here: end0 on the three RPi4 nodes, enp2s0 on the
-    # Radxa. Each agent binds whichever of these exists on its node and ignores the
-    # rest. Cilium would usually auto-detect the device holding the default route,
-    # so this is defensive rather than required today — but it becomes load-bearing
-    # in Phase 6 if kubeProxyReplacement is turned on, and an unlisted NIC fails
-    # silently rather than loudly.
+    # NIC names differ between nodes; each agent binds the one it has.
     devices: "end0 enp2s0"
 
-    # KubePrism, already enabled on this cluster at 127.0.0.1:7445. Reaching the API
-    # server through it keeps Cilium working even while the CNI underneath it is
-    # being swapped.
+    # KubePrism: the agents reach the API server without depending on the CNI.
     k8sServiceHost: localhost
     k8sServicePort: 7445
 
-    # --- Stay out of MetalLB's way --------------------------------------------
-    # MetalLB owns LoadBalancer IPs on this cluster: L2 mode, pool
-    # 10.42.20.40-10.42.20.90, 14 services. Its speakers run on hostNetwork, so they
-    # announce ARP on the real NIC and are unaffected by the CNI swap.
-    #
-    # Cilium ships enableLBIPAM=true by default. It is inert without a
-    # CiliumLoadBalancerIPPool, but leaving it on means the first such pool anyone
-    # creates puts two controllers in charge of the same service IPs. Both are
-    # pinned off explicitly rather than left to a chart default.
+    # MetalLB owns LoadBalancer IPs; Cilium's LB IPAM and L2 announcements stay off.
     enableLBIPAM: false
     l2announcements:
       enabled: false
-
-    # --- Deliberately NOT set -------------------------------------------------
-    # kubeProxyReplacement: kube-proxy stays for now. Replacing it is a separate
-    # change with its own failure modes; stacking it on the CNI swap makes any
-    # breakage ambiguous. Revisit once every node is on Cilium.
