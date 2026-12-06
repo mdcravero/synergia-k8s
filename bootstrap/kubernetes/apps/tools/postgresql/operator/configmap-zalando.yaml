@@ -142,7 +142,7 @@ data:
       ring_log_lines: 100
 
     configLogicalBackup:
-      logical_backup_docker_image: "mdcravero/zalando-logical-bkp:v1.3"
+      logical_backup_docker_image: "ghcr.io/mdcravero/zalando-logical-bkp:v1.3"
       logical_backup_cronjob_environment_secret: "secret-zalando-s3-bkp"
 
     configTeamsApi:
