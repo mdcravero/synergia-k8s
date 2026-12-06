@@ -721,7 +721,7 @@ data:
             rules:
               - alert: BackupCronJobFailed
                 expr: |
-                  kube_job_failed{condition="true", job_name=~"(etcd-backup|homeassistant-backup)-.*"} == 1
+                  kube_job_failed{condition="true", job_name=~"(etcd-backup|homeassistant-backup|logical-backup-postgres-cluster)-.*"} == 1
                 for: 0m
                 labels:
                   severity: critical
@@ -737,6 +737,17 @@ data:
                 annotations:
                   summary: "CronJob {{ $labels.cronjob }} has not run in 25h"
                   description: "CronJob {{ $labels.cronjob }} in namespace {{ $labels.namespace }} has not been scheduled in the last 25 hours. Check if it is suspended or if the cluster had an issue."
+              # The Zalando operator owns this CronJob; absent() covers it being recreated or gone.
+              - alert: PostgresLogicalBackupStale
+                expr: |
+                  time() - kube_cronjob_status_last_successful_time{namespace="tools", cronjob="logical-backup-postgres-cluster"} > 93600
+                  or absent(kube_cronjob_status_last_successful_time{namespace="tools", cronjob="logical-backup-postgres-cluster"})
+                for: 15m
+                labels:
+                  severity: warning
+                annotations:
+                  summary: "No successful Postgres logical backup in 26h"
+                  description: "CronJob logical-backup-postgres-cluster (daily at 02:00 UTC) has had no successful run in 26 hours, or kube-state-metrics no longer reports it. Check the latest job: kubectl logs -n tools job/<name>."
           - name: renovate
             rules:
               - alert: RenovateJobFailed
