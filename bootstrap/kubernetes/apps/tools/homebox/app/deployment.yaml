@@ -30,7 +30,6 @@ spec:
           imagePullPolicy: IfNotPresent
 
           env:
-            # ---- Core ----
             - name: TZ
               value: America/Argentina/Cordoba
             - name: HBOX_MODE
@@ -40,20 +39,17 @@ spec:
             - name: HBOX_LOG_FORMAT
               value: text
 
-            # ---- Proxy ----
             - name: HBOX_BASE_URL
               value: https://homebox.synergia.net.ar
             # OIDC redirect_uri must be https; Homebox reads X-Forwarded-* only when this is true.
             - name: HBOX_OPTIONS_TRUST_PROXY
               value: "true"
 
-            # ---- Auth ----
             - name: HBOX_OPTIONS_ALLOW_ANALYTICS
               value: "false"
             - name: HBOX_OPTIONS_ALLOW_LOCAL_LOGIN
               value: "false"
 
-            # ---- OIDC ----
             - name: HBOX_OIDC_ENABLED
               value: "true"
             - name: HBOX_OIDC_ISSUER_URL
@@ -73,7 +69,6 @@ spec:
                   name: secret-homebox
                   key: oidc-client-secret
 
-            # ---- Database ----
             - name: HBOX_DATABASE_DRIVER
               value: postgres
             - name: HBOX_DATABASE_DATABASE
@@ -100,7 +95,6 @@ spec:
             - name: HBOX_DATABASE_SSL_MODE
               value: require
 
-            # ---- Security ----
             - name: HBOX_AUTH_API_KEY_PEPPER
               valueFrom:
                 secretKeyRef:

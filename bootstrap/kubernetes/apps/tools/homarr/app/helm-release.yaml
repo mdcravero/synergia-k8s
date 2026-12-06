@@ -5,9 +5,6 @@ metadata:
   name: homarr
   namespace: tools
 spec:
-  # dependsOn:
-  #   - name: authelia
-  #     namespace: security
   chart:
     spec:
       chart: homarr
@@ -22,13 +19,7 @@ spec:
     - kind: ConfigMap
       name: homarr-values
       valuesKey: values.yaml
-  # The chart hard-codes its RBAC (rbac.enabled has no rules to set), and
-  # those rules let Homarr, which is public, read every Secret and ConfigMap
-  # in the cluster. Its Kubernetes integration only lists pods, nodes,
-  # services, volumes, deployments and ingresses, so the patches drop
-  # secrets and configmaps from both roles. They also delete the
-  # never-expiring homarr-sa-token Secret: the pod uses its projected,
-  # short-lived token, not this one.
+  # The chart's RBAC can read every Secret and ConfigMap; the patches drop both and the never-expiring SA token.
   postRenderers:
     - kustomize:
         patches:

@@ -6,7 +6,6 @@ metadata:
   namespace: tools
 data:
   values.yaml: |
-    # Single-node cluster suitable for Obsidian Self-hosted LiveSync
     clusterSize: 1
 
     # The chart's default init image is busybox:latest, pulled on every start.
@@ -38,12 +37,10 @@ data:
         require_valid_user: "true"
         authentication_redirect: "/_utils/session.html"
 
-    # Service
     service:
       type: ClusterIP
       externalPort: 5984
 
-    # Ingress with Traefik
     ingress:
       enabled: true
       className: "traefik"
@@ -57,7 +54,6 @@ data:
         - hosts:
             - couchdb.synergia.net.ar
 
-    # Persistence
     persistentVolume:
       enabled: true
       storageClass: "nfs-client"
@@ -65,7 +61,6 @@ data:
         - ReadWriteOnce
       size: "10Gi"
 
-    # Resources
     resources:
       requests:
         cpu: 100m
@@ -86,14 +81,12 @@ data:
       seccompProfile:
         type: RuntimeDefault
 
-    # ARM64 node selection
     nodeSelector:
       kubernetes.io/arch: arm64
 
     tolerations: []
     affinity: {}
 
-    # Liveness / readiness
     livenessProbe:
       enabled: true
       initialDelaySeconds: 60

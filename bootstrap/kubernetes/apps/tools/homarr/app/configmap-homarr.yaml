@@ -6,7 +6,6 @@ metadata:
   namespace: tools
 data:
   values.yaml: |-
-    # Default values for homarr.
     podAnnotations: {}
 
     rbac:
@@ -15,18 +14,10 @@ data:
       DEFAULT_COLOR_SCHEME: dark
       TZ: America/Argentina/Cordoba
     fullnameOverride: ""
-    # image:
-    # # -- Image repository
-    # repository: ghcr.io/homarr-labs/homarr
-    # # -- Image pull policy
-    # pullPolicy: IfNotPresent
-    # # -- Overrides the image tag whose default is the chart appVersion
-    # tag: "v1.28.0"
     ingress:
       annotations:
         traefik.ingress.kubernetes.io/router.entrypoints: websecure
         traefik.ingress.kubernetes.io/router.tls: "true"
-        # traefik.ingress.kubernetes.io/router.middlewares: traefik-middlewares-authelia@kubernetescrd
 
       enabled: true
       hosts:
@@ -62,29 +53,16 @@ data:
         size: "50Mi"
         mountPath: "/appdata/trusted-certificates"
 
-    # These match the chart defaults, spelled out so the Secret's name shows up
-    # in a search. Homarr encrypts the integration credentials it stores in its
-    # database (Radarr/Sonarr API keys, etc.) with SECRET_ENCRYPTION_KEY, read
-    # from this Secret (apps/secrets/secret-homarr-db-encryption.yaml). Never
-    # rotate or delete it: every saved integration would break.
-    # There is no dbCredentials entry: the chart only reads it for MySQL or
-    # PostgreSQL, and Homarr runs on SQLite.
+    # Spelled out so the Secret shows up in searches; rotating its key breaks every saved integration.
     envSecrets:
       dbEncryption:
         existingSecret: "db-encryption"
         key: "db-encryption-key"
 
-    # The chart defaults (1s timeout, 3 failures 10s apart) are too tight for an
-    # RPi4 with the SQLite database on NFS. On every start the iconsUpdater job
-    # rewrites ~29k icons, which takes 22-26s over NFS. better-sqlite3 blocks
-    # the event loop meanwhile, so the probes timed out. On 2026-10-03 this
-    # restarted Homarr 13 times in a row after a node drain. These settings
-    # tolerate ~2 minutes of unresponsiveness before a restart.
+    # Loose probes: the icon update on each start blocks the event loop for tens of seconds on NFS.
     livenessProbe:
       httpGet:
-        # -- This is the liveness check endpoint used by Kubernetes to determine if the application is still running.
         path: /api/health/live
-        # -- The port on which the liveness check will be performed. This must be the same as the container port exposed by the application.
         port: 7575
       initialDelaySeconds: 30
       periodSeconds: 20

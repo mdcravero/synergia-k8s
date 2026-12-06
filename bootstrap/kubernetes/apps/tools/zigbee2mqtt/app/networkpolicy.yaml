@@ -1,16 +1,5 @@
 ---
-# Zigbee2MQTT frontend: ingress from Traefik only.
-#
-# The frontend has no auth_token (configmap-zigbee2mqtt.yaml), so anything
-# that reaches :8080 can control the Zigbee network, permit join included.
-# People reach it through Traefik behind Authelia (ingress.yaml). Home
-# Assistant talks to Zigbee2MQTT over MQTT through mosquitto, not this port,
-# and egress is not restricted here, so the MQTT and coordinator connections
-# are unaffected.
-#
-# Kubelet probes come from the node itself, which Cilium always admits. A
-# blocked client shows up in CiliumPolicyDrops with destination
-# tools/zigbee2mqtt.
+# Frontend: ingress from Traefik only. Home Assistant uses MQTT through mosquitto, not this port.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

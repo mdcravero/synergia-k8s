@@ -7,11 +7,7 @@ metadata:
 spec:
   replicas: 1
   strategy:
-    # Only one process may hold the Zigbee coordinator's TCP socket
-    # (10.42.30.30:6638) at a time. RollingUpdate briefly runs old+new
-    # pods together, which both races for that socket and lets the
-    # old pod's MQTT disconnect (LWT) overwrite the new pod's correct
-    # "online" bridge/state with a stale retained "offline".
+    # Recreate: only one pod may hold the coordinator's socket, and an old pod's LWT would mark the bridge offline.
     type: Recreate
   selector:
     matchLabels:
@@ -77,10 +73,7 @@ spec:
             - name: data
               mountPath: /app/data
         - name: bridge-online-healer
-          # zigbee2mqtt sometimes fails to republish a retained
-          # "online" bridge/state after a restart, leaving every HA
-          # entity availability-linked to it stuck "unavailable" even
-          # though the bridge is actually up and publishing. Force it.
+          # Republishes the retained bridge "online" state, which zigbee2mqtt sometimes skips after a restart.
           image: eclipse-mosquitto:2.0.23
           command:
             - sh

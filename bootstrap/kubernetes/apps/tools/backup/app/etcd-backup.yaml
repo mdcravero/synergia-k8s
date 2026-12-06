@@ -12,9 +12,7 @@ metadata:
     app.kubernetes.io/part-of: synergia-k8s
 spec:
   schedule: "0 3 * * *"          # Daily at 3 AM UTC
-  # Finished Jobs kept for inspection; logs are also in Loki. Keep a few
-  # failed ones: BackupCronJobFailed reads kube_job_failed, so a failed Job
-  # must still exist to alert.
+  # Failed Jobs must still exist for BackupCronJobFailed (kube_job_failed).
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
   concurrencyPolicy: Forbid       # Prevent overlap if job takes longer than 24h
