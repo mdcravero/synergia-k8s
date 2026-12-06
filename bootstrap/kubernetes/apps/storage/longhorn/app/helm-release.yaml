@@ -1,18 +1,5 @@
 ---
-# Longhorn, confined to synergia-05 for now.
-#
-# Every component is pinned to synergia-05; pods using a Longhorn volume must run there.
-#
-# Several chart defaults would reach beyond this node, so each is overridden on
-# purpose rather than left implicit:
-#   - defaultClass would make Longhorn the cluster's default StorageClass. There
-#     is none today, and since Kubernetes 1.28 a new default is also assigned
-#     retroactively to existing unbound PVCs without a class. Every PVC here
-#     names its class explicitly; keep it that way.
-#   - A replica count of 3 can never be satisfied with one storage node and would
-#     leave every volume degraded.
-#   - The default drain policy blocks draining a node that holds a volume's last
-#     replica, which with one node means every future drain of synergia-05.
+# Pinned to synergia-05 with one replica. Never the default StorageClass: every PVC names its class.
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
@@ -20,8 +7,7 @@ metadata:
   namespace: longhorn-system
 spec:
   interval: 1h
-  # First install pulls images and the driver deployer waits for the manager;
-  # the 5m Flux default can expire mid-install and leave the release Failed.
+  # First install can outlast Flux's 5m default timeout.
   timeout: 15m
   chart:
     spec:
@@ -47,8 +33,7 @@ spec:
       # Retain: deleting a PVC must not silently destroy the only replica.
       reclaimPolicy: Retain
 
-    # Four CSI sidecar deployments default to 3 replicas each. On a single node
-    # that is 12 pods for no redundancy.
+    # The CSI sidecars default to 3 replicas each.
     csi:
       attacherReplicaCount: 1
       provisionerReplicaCount: 1
@@ -56,19 +41,14 @@ spec:
       snapshotterReplicaCount: 1
 
     defaultSettings:
-      # The eMMC, via the Talos UserVolumeConfig. Not /var/lib/longhorn, which
-      # would land on the NVMe EPHEMERAL partition.
+      # Talos UserVolumeConfig mount; /var/lib/longhorn would land on EPHEMERAL.
       defaultDataPath: /var/mnt/longhorn
       defaultReplicaCount: 1
-      # Instance managers, engine images and CSI (components Longhorn deploys
-      # itself). Format is key:value.
+      # Components Longhorn deploys itself; key:value format.
       systemManagedComponentsNodeSelector: "type:wk-amd"
-      # Let a drain proceed once the consumer is gone and the replica has
-      # stopped, instead of blocking forever on the only copy.
+      # Let a drain proceed once the only replica has stopped.
       nodeDrainPolicy: allow-if-replica-is-stopped
 
-    # With a single replica, backups are the only other copy. Backups are plain
-    # files, so NFS works here even though it cannot host Longhorn's data (it
-    # lacks renameat2 RENAME_NOREPLACE, which blocks the OpenClaw upgrade).
+    # With one replica, backups are the only other copy; plain files, so NFS works.
     defaultBackupStore:
       backupTarget: nfs://10.42.20.10:/srv/nfs4/k8s/longhorn-backups

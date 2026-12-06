@@ -29,11 +29,7 @@ data:
         limits:
           cpu: 200m
           memory: 256Mi
-      # Non-root on a read-only root filesystem. Authelia only reads its
-      # config and secrets (mounted read-only) and talks to Postgres; the
-      # one thing it writes is the filesystem notifier's
-      # /config/notification.txt, so /config is an emptyDir. Not named
-      # "config": the chart already has a volume by that name.
+      # /config is an emptyDir for the notifier's file; not named "config", which the chart already uses.
       securityContext:
         pod:
           runAsUser: 8000
@@ -90,10 +86,7 @@ data:
           path: /config/users_database.yml
       access_control:
         default_policy: deny
-        # A rule without a subject matches every signed-in user, and
-        # default_policy only applies when no rule matches the domain. So every
-        # admin UI names its group: without it, a user who only belongs to
-        # "finance" could open all of them.
+        # A rule without a subject matches every signed-in user, so each admin UI names its group.
         rules:
           - domain: auth.synergia.net.ar
             policy: one_factor
@@ -125,25 +118,19 @@ data:
             policy: one_factor
             subject:
               - group:admins
-          # Longhorn's UI and API have no authentication of their own and can
-          # delete every volume, and every subdomain here reaches Traefik from
-          # the internet through Cloudflare. Password alone is not enough.
           - domain: longhorn.synergia.net.ar
             policy: two_factor
             subject:
               - group:admins
-          # Hubble UI: every network flow in the cluster, no login of its own.
           - domain: hubble.synergia.net.ar
             policy: two_factor
             subject:
               - group:admins
-          # Finance MaFi: household finances, only the "finance" group, always with 2FA
-          # (finance.synergia.net.ar only redirects here, see finance-mafi/app/ingress-old-host.yaml)
+          # finance.synergia.net.ar only redirects here (ingress-old-host.yaml).
           - domain: mafi.synergia.net.ar
             policy: two_factor
             subject:
               - group:finance
-          # Finance Matute: personal finances, only Matías, always with 2FA (the app adds its own PIN)
           - domain: wallet.synergia.net.ar
             policy: two_factor
             subject:

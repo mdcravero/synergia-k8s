@@ -1,12 +1,5 @@
 ---
-# slskd: Soulseek client with a web UI and an API. Soularr drives it from
-# Lidarr's wanted list (see ../../soularr). Decided on 2026-11-30:
-# - It shares the music library, read-only and with upload limits: many
-#   Soulseek users refuse peers that share nothing.
-# - The listen port (50300/TCP) is NOT forwarded on the router. slskd runs
-#   firewalled, so it cannot reach peers that are firewalled too (fewer
-#   results). Forwarding it would be the first port that reaches home
-#   without going through Cloudflare.
+# Soulseek client, driven by Soularr (../../soularr).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -15,10 +8,7 @@ metadata:
   name: slskd
   namespace: media
 spec:
-  # Paused (2026-11-30) until slskd 0.26.3: 0.26.2 crashes when a download
-  # hits the 180 s remote enqueue limit (slskd/slskd#1891, fixed in #1921 but
-  # not released yet). When Renovate bumps the image, set this and Soularr's
-  # replicas back to 1.
+  # Paused until slskd 0.26.3 (enqueue-timeout crash, slskd#1891); then set this and Soularr's replicas back to 1.
   replicas: 0
   strategy:
     type: Recreate
@@ -30,8 +20,7 @@ spec:
       labels:
         run: slskd
     spec:
-      # The image runs as the current user when it is not root (its
-      # entrypoint only needs /app writable).
+      # Runs as the current user when not root; only /app must be writable.
       securityContext:
         runAsUser: 1000
         runAsGroup: 1000
@@ -39,14 +28,11 @@ spec:
         fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
-      # /app is a Longhorn volume (see pvc-slskd.yaml), and Longhorn only
-      # attaches on synergia-05.
+      # Longhorn volumes only attach on synergia-05.
       nodeSelector:
         type: wk-amd
       initContainers:
-        # slskd does not create its download folders. They live in the media
-        # volume next to the torrent and usenet ones (downloads/ is owned by
-        # 1000), so Lidarr's import is a rename on the same filesystem.
+        # slskd does not create its download folders; on the media volume, Lidarr's import is a rename.
         - name: mkdirs
           image: busybox:1.38.0
           command:
@@ -86,7 +72,7 @@ spec:
                 secretKeyRef:
                   name: secret-slskd
                   key: SLSK_PASSWORD
-            # Web UI login. Authelia sits in front as well (group admins).
+            # Web UI login.
             - name: SLSKD_USERNAME
               valueFrom:
                 secretKeyRef:
@@ -103,9 +89,7 @@ spec:
                 secretKeyRef:
                   name: secret-slskd
                   key: JWT_KEY
-            # Soularr's API key: ReadWrite (searches and transfers, no
-            # options or shares) and only from pod addresses. slskd sees
-            # the pod IP because Soularr calls the ClusterIP service.
+            # Soularr's key: ReadWrite, from pod addresses only.
             - name: SOULARR_API_KEY
               valueFrom:
                 secretKeyRef:
@@ -128,7 +112,6 @@ spec:
             # Re-scan the share weekly (minutes), so new imports get shared.
             - name: SLSKD_SHARE_CACHE_RETENTION
               value: "10080"
-            # Upload limits: 5 slots, 1024 KiB/s (about 8 Mbit/s) in total.
             # Speed changes apply at runtime; slot changes need a restart.
             - name: SLSKD_UPLOAD_SLOTS
               value: "5"

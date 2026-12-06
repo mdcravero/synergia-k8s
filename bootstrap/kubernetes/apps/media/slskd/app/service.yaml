@@ -1,6 +1,4 @@
-# ClusterIP only: the web UI goes through Traefik and Authelia, and Soularr
-# calls it by service name. The Soulseek listen port is not exposed (see
-# deployment.yaml).
+# ClusterIP only; the Soulseek listen port is not exposed.
 apiVersion: v1
 kind: Service
 metadata:

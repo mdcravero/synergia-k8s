@@ -1,22 +1,5 @@
 ---
-# OpenClaw's network policy, stage B: an egress allowlist plus ingress from
-# Traefik only.
-#
-# OpenClaw is an LLM agent that takes instructions from Telegram and holds
-# keys to Home Assistant and NetBox, so a prompt injection is the main risk.
-# With this policy it can reach only the services below. It cannot send data
-# to an arbitrary host or walk the LAN.
-#
-# The list comes from stage A (2026-10-14..16: DNS through Cilium's proxy,
-# everything allowed): every name it resolved, from
-# hubble_dns_queries_total{source="agents"}. Deliberately left out:
-#   telemetry.openclaw.ai  telemetry is also off in openclaw.json
-# The summarize, github and camsnap skills cannot run: their binaries (summarize,
-# gh, camsnap/ffmpeg) are not in the image. If they are ever installed, they
-# need their destinations added here.
-#
-# Anything else is dropped and shows up as CiliumPolicyDrops and in Hubble
-# (namespace agents). To add a destination, add a matchName below.
+# Egress allowlist and ingress from Traefik only. To add a destination, add a matchName below.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -28,8 +11,7 @@ spec:
     matchLabels:
       app: openclaw
   egress:
-    # DNS through Cilium's DNS proxy, which is what makes toFQDNs work.
-    # Resolving any name stays allowed; connecting is what is restricted.
+    # DNS through Cilium's proxy, which makes toFQDNs work; connecting is what is restricted.
     - toEndpoints:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: kube-system
@@ -55,12 +37,7 @@ spec:
         - ports:
             - port: "443"
               protocol: TCP
-    # Telegram's fallback API address. When api.telegram.org times out
-    # (UND_ERR_CONNECT_TIMEOUT), OpenClaw's Telegram client retries against a
-    # hardcoded IP (TELEGRAM_FALLBACK_IPS in its fetch module), without DNS, so
-    # toFQDNs never sees it. Without this rule each fallback was dropped and
-    # fired CiliumPolicyDrops in waves (2026-10-19/20, ~630 packets a day).
-    # Check this IP again after OpenClaw upgrades.
+    # Telegram's hardcoded fallback IP (no DNS, so toFQDNs misses it); recheck after OpenClaw upgrades.
     - toCIDR:
         - 149.154.167.220/32
       toPorts:
@@ -76,7 +53,7 @@ spec:
         - ports:
             - port: "8123"
               protocol: TCP
-    # NetBox on the LAN, for the netbox-diagrama-red skill (http://10.42.20.3/api/).
+    # NetBox, for the netbox-diagrama-red skill.
     - toCIDR:
         - 10.42.20.3/32
       toPorts:
@@ -84,8 +61,7 @@ spec:
             - port: "80"
               protocol: TCP
   ingress:
-    # Only Traefik, on socat's port (the Service maps 18789 -> 18780). Kubelet
-    # probes come from the node itself, which Cilium always admits.
+    # Only Traefik, on socat's port (the Service maps 18789 -> 18780).
     - fromEndpoints:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: traefik

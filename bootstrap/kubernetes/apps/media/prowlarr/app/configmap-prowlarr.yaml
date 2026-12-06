@@ -10,23 +10,14 @@ data:
     podAnnotations: {}
 
     image:
-      # -- image repository
       repository: ghcr.io/home-operations/prowlarr
-      # @default -- chart.appVersion
-      #tag: 2.3.6.5351
-      # -- image pull policy
       pullPolicy: IfNotPresent
 
-    # -- environment variables.
-    # @default -- See below
     env:
-      # -- Set the container timezone
       PUID: 1000
       PGID: 1000
       TZ: "America/Argentina/Cordoba"
 
-    # -- Configures service settings for the chart.
-    # @default -- See values.yaml
     service:
       main:
         ports:
@@ -36,15 +27,10 @@ data:
         loadBalancerIP: 10.42.20.62
 
     ingress:
-      # -- Enable and configure ingress settings for the chart under this key.
-      # @default -- See values.yaml
       main:
         enabled: true
         ingressClassName: traefik
-        # Without an explicit entry point Traefik attaches the router to all
-        # of them, including its own metrics entry point (:9100), where it
-        # served Prowlarr over plain HTTP. websecure is the only one used;
-        # HTTP still redirects to HTTPS at the entry point.
+        # Explicit entry point: otherwise Traefik also serves Prowlarr on its metrics entry point (:9100) over HTTP.
         annotations:
           traefik.ingress.kubernetes.io/router.entrypoints: websecure
         hosts:
@@ -66,15 +52,10 @@ data:
         cpu: 1000m
         memory: 512Mi
 
-    # -- Configures the probes for the main Pod.
-    # @default -- See values.yaml
     probes:
       liveness:
         enabled: true
-        ## Set this to true if you wish to specify your own livenessProbe
         custom: true
-        ## The spec field contains the values for the default livenessProbe.
-        ## If you selected custom: true, this field holds the definition of the livenessProbe.
         spec:
           exec:
             command:
@@ -98,9 +79,6 @@ data:
           periodSeconds: 10
           timeoutSeconds: 5
 
-    # -- Configure persistence settings for the chart under this key.
-    ## Config persistence is required for the Prometheus exporter sidecar.
-    # @default -- See values.yaml
     persistence:
       config:
         enabled: true
@@ -114,42 +92,21 @@ data:
         mountPath: /media
 
     metrics:
-      # -- Enable and configure Exportarr sidecar and Prometheus serviceMonitor.
-      # @default -- See values.yaml
       enabled: false
       serviceMonitor:
         interval: 3m
         scrapeTimeout: 1m
         labels: {}
-      # -- Enable and configure Prometheus Rules for the chart under this key.
-      # @default -- See values.yaml
       prometheusRule:
         enabled: false
         labels: {}
-        # -- Configure additionial rules for the chart under this key.
-        # @default -- See prometheusrules.yaml
         rules: []
-          # - alert: ProwlarrDown
-          #   annotations:
-          #     description: Prowlarr service is down.
-          #     summary: Prowlarr is down.
-          #   expr: |
-          #     prowlarr_system_status == 0
-          #   for: 5m
-          #   labels:
-          #     severity: critical
       exporter:
         image:
-          # -- image repository
           repository: ghcr.io/onedr0p/exportarr
-          # -- image tag
           tag: v1.6.2
-          # -- image pull policy
           pullPolicy: IfNotPresent
         env:
-          # -- metrics port
           port: 9794
-          # -- Set to true to enable gathering of additional metrics (slow)
           additionalMetrics: false
-          # -- Set to true to enable gathering unknown queue items
           unknownQueueItems: false

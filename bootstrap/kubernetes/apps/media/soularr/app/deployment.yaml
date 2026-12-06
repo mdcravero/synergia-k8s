@@ -1,7 +1,5 @@
 ---
-# Soularr: every SCRIPT_INTERVAL seconds it takes Lidarr's missing albums,
-# searches them in slskd, downloads the best match and asks Lidarr to import
-# it (DownloadedAlbumsScan). Config in configmap-soularr.yaml.
+# Searches Lidarr's missing albums in slskd and asks Lidarr to import them.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -35,9 +33,7 @@ spec:
       containers:
         - name: soularr
           image: mrusse08/soularr:v1.2.3
-          # The image's CMD with its directories split: the config is the
-          # read-only ConfigMap, the state (failed imports and users, search
-          # attempts) goes to the PVC.
+          # The image's CMD, with the config read-only from the ConfigMap and the state on the PVC.
           args:
             - /app/run.sh
             - --config-dir
@@ -80,8 +76,7 @@ spec:
               readOnly: true
             - name: data
               mountPath: /data
-            # slskd's finished downloads: Soularr retags them, renames the
-            # folder and removes what failed, so it needs write access.
+            # Write access: Soularr retags, renames and cleans up slskd's downloads.
             - name: media
               mountPath: /downloads
               subPath: downloads/soulseek/complete

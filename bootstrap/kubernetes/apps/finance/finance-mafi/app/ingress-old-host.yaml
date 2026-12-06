@@ -1,6 +1,4 @@
-# finance.synergia.net.ar was Finance MaFi's first address. With two finance apps (finance-matute is
-# wallet.synergia.net.ar) it moved to mafi.synergia.net.ar; the old address only redirects there, so
-# bookmarks and the installed app keep working. Temporary (302): remove once nobody uses it.
+# Old address: 302 to mafi.synergia.net.ar. Remove once nobody uses it.
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
@@ -12,7 +10,7 @@ spec:
     replacement: https://mafi.synergia.net.ar/${1}
     permanent: false
 ---
-# Traefik answers the redirect itself: nothing reaches the pod, so no Authelia here.
+# Traefik answers the redirect itself; nothing reaches the pod.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -35,10 +33,7 @@ spec:
                 port:
                   number: 8080
 ---
-# Except /sw.js, which reaches the app. Browsers that opened v0.2.0 here keep its service worker, which
-# answers every visit from its cache, so they never reach the redirect; and a redirected /sw.js cannot
-# replace it. With RETIRED_HOSTS the app answers this address's /sw.js with a worker that clears the
-# cache, unregisters itself and reloads, and then the redirect works. Public: it is a fixed script, no data.
+# Except /sw.js: the app answers it with a worker that clears the old one (RETIRED_HOSTS).
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -47,8 +42,7 @@ metadata:
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
     traefik.ingress.kubernetes.io/router.tls: "true"
-    # Traefik ranks routers by rule length, and Path(`/sw.js`) is one character shorter than the redirect's
-    # PathPrefix(`/`): without this the redirect wins and /sw.js never reaches the app.
+    # Path(`/sw.js`) is shorter than PathPrefix(`/`), so it needs a higher priority to win.
     traefik.ingress.kubernetes.io/router.priority: "1000"
 spec:
   rules:

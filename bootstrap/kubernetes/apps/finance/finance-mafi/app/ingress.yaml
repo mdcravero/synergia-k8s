@@ -1,5 +1,4 @@
-# Exposed through Traefik with Authelia (two_factor, group "finance").
-# The strip middleware runs first so a client can never send its own Remote-* identity headers.
+# The strip middleware runs first, so clients cannot send their own Remote-* headers.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
