@@ -45,10 +45,12 @@ CERT=/var/run/secrets/kubernetes.io/serviceaccount/ca.crt
 LOGICAL_BACKUP_PROVIDER=${LOGICAL_BACKUP_PROVIDER:="s3"}
 LOGICAL_BACKUP_S3_RETENTION_TIME=${LOGICAL_BACKUP_S3_RETENTION_TIME:=""}
 
+# Logs go to stderr: upload captures stdout as the size.
 function estimate_size {
-    echo "Running estimate_size with query: ${ALL_DB_SIZE_QUERY}"
-    result=$("$PG_BIN"/psql -tqAc "${ALL_DB_SIZE_QUERY}" 2>&1)
-    echo "estimate_size result: '$result'"
+    echo "Running estimate_size with query: ${ALL_DB_SIZE_QUERY}" >&2
+    local result
+    result=$("$PG_BIN"/psql -tqAc "${ALL_DB_SIZE_QUERY}") || return 1
+    echo "estimate_size result: '$result'" >&2
     echo "$result"
 }
 
@@ -162,7 +164,7 @@ function upload {
             gcs_upload
             ;;
         "s3")
-            size=$(estimate_size)
+            size=$(estimate_size) || size=""
             echo "Estimated size: $size"
             if [ -z "$size" ] || ! [[ "$size" =~ ^[0-9]+$ ]]; then
                 echo "ERROR: Invalid estimated size: '$size'"
