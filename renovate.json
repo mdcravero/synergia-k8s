@@ -111,6 +111,11 @@
       "prBodyNotes": [
         "⚠️ **Merge this on its own.** Upgrading Longhorn restarts its admission webhook, and while it is down every PVC change in the cluster fails. Wait for the `longhorn` HelmRelease to be Ready before merging anything else. Afterwards, the volumes keep their old engine until it is upgraded on purpose."
       ]
+    },
+    {
+      "description": "GitHub Actions: never auto-merge. Workflows publish images with packages: write.",
+      "matchManagers": ["github-actions"],
+      "automerge": false
     }
   ]
 }
