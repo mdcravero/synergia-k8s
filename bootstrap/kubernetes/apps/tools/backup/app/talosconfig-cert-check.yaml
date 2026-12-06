@@ -1,7 +1,5 @@
 ---
-# Computes days remaining on the talosconfig client cert and pushes it as
-# a Prometheus metric, so alerting_rules.yml can warn via Telegram before
-# it expires.
+# Pushes the days left on the talosconfig client cert to Prometheus, for an expiry alert.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
