@@ -22,22 +22,14 @@ spec:
       nodeSelector:
         type: wk-amd
 
-      # No fsGroup on purpose. With fsGroup the kubelet makes the whole of every
-      # volume group-writable on each mount, and OpenClaw 2026.12.x refuses that:
-      # its state migration needs client/ at 0700, and a group-writable state dir
-      # is not a safe temp root. fix-permissions below covers the one thing
-      # fsGroup was needed for, making a fresh volume's root ours.
+      # No fsGroup: OpenClaw refuses group-writable state dirs; fix-permissions covers fresh volumes.
       securityContext:
         runAsUser: 1000
         runAsGroup: 1000
         runAsNonRoot: true
 
       initContainers:
-        # Runs as root only to chown the volume roots (a fresh Longhorn volume
-        # starts as root:root 0755) and to make private what the old fsGroup
-        # pass widened. Not recursive, and a no-op once the modes are right.
-        # DAC_OVERRIDE lets root into the 0700 dirs on later runs. The narrower
-        # DAC_READ_SEARCH is not allowed by the cluster's PodSecurity baseline.
+        # Root only to chown fresh volume roots and tighten modes; not recursive. Baseline forbids DAC_READ_SEARCH.
         - name: fix-permissions
           image: busybox:1.38.0
           command:
@@ -67,12 +59,7 @@ spec:
             - name: openclaw-runtime
               mountPath: /etc/openclaw
 
-        # The ConfigMap is the single source of truth for the runtime config.
-        # OpenClaw keeps its own .last-good/.bak copies and, since /etc/openclaw
-        # is a PVC, it would restore them over anything written externally
-        # ("missing-meta-vs-last-good") — silently reverting GitOps changes.
-        # Clearing that recovery state first makes the copy stick; Git is the
-        # real backup.
+        # Clears OpenClaw's last-good copies, which would otherwise revert the ConfigMap; Git is the backup.
         - name: copy-config
           image: busybox:1.38.0
           command:
@@ -89,12 +76,7 @@ spec:
             - name: openclaw-runtime
               mountPath: /etc/openclaw
 
-        # Groq is not a built-in provider — it ships as a separate npm plugin.
-        # The runtime PVC keeps it across restarts, so this is a no-op once
-        # installed; it only does work when the PVC starts empty. Non-blocking:
-        # if npm is unreachable the gateway still starts and falls back to Google.
-        # Since 2026.11.x a bare package name installs from ClawHub; the npm:
-        # prefix keeps the npm registry as the source.
+        # Groq is an npm plugin kept on the PVC; npm: avoids ClawHub. Non-blocking.
         - name: install-plugins
           image: ghcr.io/openclaw/openclaw:2026.12.3
           command:
@@ -177,12 +159,7 @@ spec:
                   name: secret-openclaw
                   key: MISTRAL_API_KEY
 
-          # 2026.9.x needs far more memory than 2026.6.34: ~1 GiB at idle, and a
-          # heartbeat turn went past the old 1500Mi limit and was OOMKilled
-          # (exit 137), interrupting the cron run. The request reflects real
-          # idle use so the scheduler accounts for it; the limit leaves room for
-          # peaks. OpenClaw derives its own memory-pressure thresholds from the
-          # limit (warning ~50%, critical ~75%).
+          # OpenClaw derives its memory-pressure thresholds from the limit (warning ~50%, critical ~75%).
           resources:
             requests:
               cpu: 100m

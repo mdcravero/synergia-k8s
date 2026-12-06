@@ -1,21 +1,5 @@
 ---
-# Egress containment for the media namespace: Jellyfin, Jellyseerr, the
-# *arr apps and the download clients, several of them public through
-# Traefik and Cloudflare. They keep the internet and the cluster's own
-# services. They lose the home LAN and the nodes' admin ports, so a
-# compromised app cannot walk to the router, the Omada gear, Proxmox,
-# Postgres or the Kubernetes API.
-#
-# Containment, not an allowlist: enableDefaultDeny is off, so only the
-# egressDeny rules below apply and all other traffic stays as it was. A
-# deny wins over any allow. CIDR rules only match traffic that leaves the
-# cluster: pods, and ClusterIP services (which Cilium translates first),
-# are not affected.
-#
-# MetalLB addresses are not translated by Cilium (kube-proxy does it after
-# the policy), so to the policy they are LAN addresses and are denied too.
-# In-cluster clients must use service names: the *arr apps reach
-# Transmission at trans-*.media.svc.cluster.local:9091 (since 2026-10-30).
+# egressDeny only, no default deny. MetalLB addresses count as LAN here, so in-cluster clients use service names.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -27,7 +11,7 @@ spec:
     egress: false
     ingress: false
   egressDeny:
-    # Home networks: the VLANs (10.42.x) and the gear on 192.168.1.0/24.
+    # Home LAN and VLANs.
     - toCIDRSet:
         - cidr: 10.42.0.0/16
         - cidr: 192.168.0.0/16
@@ -39,8 +23,7 @@ spec:
         - ports:
             - port: "6443"
               protocol: TCP
-    # The nodes' admin ports, and every NodePort: those get around
-    # loadBalancerSourceRanges (Postgres has one, for instance).
+    # The nodes' admin ports and every NodePort (they bypass loadBalancerSourceRanges).
     - toEntities:
         - host
         - remote-node

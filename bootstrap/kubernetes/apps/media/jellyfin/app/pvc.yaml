@@ -1,12 +1,5 @@
 ---
-# Jellyfin's config on Longhorn (synergia-05's eMMC) instead of NFS: the
-# library database is SQLite and metadata/ holds thousands of small image
-# files, both slow over NFS. Jellyfin is already pinned to synergia-05 for the
-# iGPU, so local storage adds no new node coupling. The media library stays on
-# NFS (shared with the *arr apps, and far larger than the eMMC).
-#
-# Sized well above the ~430 MB in use: Jellyfin 10.11 refuses to start
-# unless /config/data has at least 2 GiB free.
+# Longhorn, not NFS: SQLite and thousands of small files. Jellyfin needs 2 GiB free in /config/data.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

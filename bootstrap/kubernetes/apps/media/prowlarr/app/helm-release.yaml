@@ -19,9 +19,7 @@ spec:
     - kind: ConfigMap
       name: prowlarr-values
       valuesKey: values.yaml
-  # The chart has no securityContext values. The image already runs as
-  # nobody (65534); enforce that and add RuntimeDefault seccomp, no
-  # privilege escalation and no capabilities.
+  # The chart has no securityContext values; these patches harden the pod.
   postRenderers:
     - kustomize:
         patches:

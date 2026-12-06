@@ -1,5 +1,4 @@
-# Soularr's state: failed_imports.json, failed_users.json,
-# search_attempts.json and the current search page.
+# Soularr's state: failed imports and users, search attempts.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

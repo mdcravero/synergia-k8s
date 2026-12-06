@@ -14,35 +14,16 @@ data:
         },
         controlUi: {
           allowedOrigins: ["https://openclaw.synergia.net.ar"],
-          // 2026.11.x defaults native browser UI from user-installed plugins
-          // (Groq is one) to on; that UI runs with the signed-in viewer's
-          // Gateway authority. Nothing here uses it. Bundled views are
-          // unaffected.
+          // Plugin UIs run with the viewer's Gateway authority; nothing here uses them.
           experimental: {
             customPlugins: false,
           },
         },
-        // Since 2026.9.x the gateway rejects requests that carry X-Forwarded-*
-        // headers unless they arrive from a trusted proxy ("Proxy client
-        // attribution is required"). The gateway binds to 127.0.0.1 and the
-        // socat sidecar relays the Service port to it, so every request -- and
-        // Traefik's forwarded headers -- reaches it from 127.0.0.1. socat is a
-        // plain TCP relay and never touches headers; the real proxy is Traefik,
-        // which by default does not trust client-supplied X-Forwarded-* headers.
-        //
-        // Scope of trust: only Traefik can reach socat's port. The
-        // CiliumNetworkPolicy in networkpolicy.yaml admits ingress from the
-        // traefik namespace alone. The gateway also refuses to attribute a
-        // forwarded request to loopback, so a forged header cannot claim local
-        // trust, and token auth still applies.
+        // Requests reach the gateway through socat on 127.0.0.1; only Traefik can reach socat (networkpolicy.yaml).
         trustedProxies: ["127.0.0.1"],
       },
 
-      // 2026.11.x defaults collaborative steering to on: another admitted
-      // participant's message can join the running turn under the original
-      // requester's identity and permissions. Only the owner is admitted on
-      // Telegram today (allowFrom / groupAllowFrom), so this is a guard for
-      // later. With false, another person's message queues as their own turn.
+      // Off: another participant's message would join the running turn with the requester's permissions.
       messages: {
         queue: {
           allowCollaborativeSteering: false,
@@ -62,13 +43,7 @@ data:
         }
       },
 
-      // Home Assistant exposes a native MCP Server (core integration, no npm
-      // package needed). Without this the agent improvises unauthenticated
-      // curl calls against /api/states, which Home Assistant rejects and
-      // counts toward an IP ban. ${HA_TOKEN} is expanded from the env at load,
-      // so the token stays in the SOPS secret and never lands in Git.
-      // Requires the "Model Context Protocol Server" integration enabled in
-      // Home Assistant; it only exposes entities marked visible to Assist.
+      // ${HA_TOKEN} is expanded from the env (SOPS secret). Needs HA's Model Context Protocol Server integration.
       mcp: {
         servers: {
           "home-assistant": {
@@ -80,62 +55,37 @@ data:
         }
       },
 
-      // Every tool definition ships in the prompt on every turn. Left at the
-      // defaults this agent sent ~84k tokens for a one-line message, which
-      // exhausted free-tier quotas, pushed Gemini past its 45s response
-      // deadline, and gave the model a huge menu to pick the wrong tool from.
-      // These plugins carry tools this deployment never uses.
+      // Every tool definition ships in each prompt; these plugins' tools are never used.
       plugins: {
         deny: [
           "browser",        // headless browsing; no skill here needs it
           "canvas",         // experimental rendering for paired nodes
           "talk-voice",     // Telegram is used as text only
           "deep-research",  // new in 2026.11.10, on by default; unused here
-          // On by default since 2026.11.x. The agent writes its own "learned
-          // skills", which bypass the agents.defaults.skills allowlist below,
-          // and background reviews and a daily "skill diet" spend extra model
-          // calls on a tight free-tier quota. Needs the meta marker at the
-          // end of this file, or the deny entry is ignored.
+          // Learned skills bypass the skills allowlist. The deny needs the meta marker at the end.
           "skill-workshop",
         ],
       },
 
-      // Memory search stays off, as it was on 2026.6.34 (then
-      // agents.defaults.memorySearch). 2026.9.x moved the setting here and
-      // turns it on by default, which silently re-enabled it after the
-      // upgrade: it indexed every session, asked for OpenAI embeddings this
-      // deployment has no key for (vector search stuck "paused"), and scheduled
-      // memory-core dreaming jobs. Kept out of agents.defaults on purpose: the
-      // old key there is rejected by 2026.9.x.
+      // Off: it needs embeddings this deployment has no key for. Not in agents.defaults, where the old key is rejected.
       memory: {
         search: {
           enabled: false,
         },
       },
 
-      // Anonymous feature statistics (enabled channel and provider names,
-      // plugin count, recent session count) ride along with the daily update
-      // check. Off; the egress policy does not allow telemetry.openclaw.ai
-      // either.
       telemetry: {
         enabled: false,
       },
 
-      // No update checks either. With telemetry off, OpenClaw still asks
-      // telemetry.openclaw.ai/api/latest-version for the newest release once a
-      // day. The egress policy drops it, and OpenClaw retried for hours: about
-      // 40 attempts and a CiliumPolicyDrops wave on 2026-10-27. Upgrades come
-      // from Renovate PRs, so the check adds nothing. false also stops
-      // auto-update applies and the anonymous update pings.
+      // Off: upgrades come from Renovate, and the egress policy blocks the check.
       update: {
         checkOnStart: false,
       },
 
       agents: {
         defaults: {
-          // Allowlist, not denylist: 56 skills load by default and 39 of them
-          // cannot even run here (macOS apps, Sonos, Spotify, iMessage...).
-          // Anything omitted is simply absent from the prompt.
+          // Allowlist: omitted skills are absent from the prompt.
           skills: [
             "netbox-diagrama-red",
             "netbox-diagrama-red-full-topology",
@@ -147,27 +97,7 @@ data:
           ],
 
           model: {
-            // Groq is deliberately absent: its free tier caps at 8k tokens per
-            // minute (12k for llama-3.3-70b), well under this agent's base
-            // prompt, so every call returned 413 and burned ~70s in retries
-            // before failing over. Re-add it only on a paid Groq tier.
-            //
-            // gemini-2.5-flash and gemini-2.5-flash-lite are retired: Google
-            // returns a 404 "no longer available to new users" on every key
-            // we've tried, project/billing status doesn't matter.
-            // Up to 2026.6.34, OpenClaw's fixed model registry rejected
-            // gemini-3.6-flash client-side as "Unknown model". Since 2026.9.x
-            // the catalog is discovered per credentialed provider, and
-            // gemini-3.6/3.7/3.8-flash are listed (latency not yet measured
-            // here). In use: gemini-3.5-flash-lite (fast; free-tier quota is
-            // tight, a tool-heavy turn can 429) and gemini-3-flash-preview
-            // (preview build, prone to slow responses or 503 "overloaded").
-            //
-            // Alibaba Qwen (DashScope) was primary for a few days and was
-            // removed: the free tier ran out quickly and the account started
-            // billing. Groq stays installed and keyed, so it can still be
-            // picked by hand, but it stays out of this chain for the reason
-            // above.
+            // Groq stays out: its free-tier token limit is below this agent's base prompt.
             primary: "google/gemini-3.5-flash-lite",
             fallbacks: [
               "google/gemini-3-flash-preview",
@@ -177,13 +107,7 @@ data:
         }
       },
 
-      // Releases from 2026.10.1 ignored skill-workshop plugin policy, so
-      // 2026.11.x keeps ignoring a skill-workshop deny entry, and Doctor
-      // deletes it, until the config carries this marker. Doctor would write
-      // it into the runtime copy, but the copy-config init container replaces
-      // that copy from this ConfigMap on every start, so the marker lives
-      // here. See docs/gateway/doctor/config-migrations.md, "Skill Workshop
-      // plugin policy".
+      // Marker so the skill-workshop deny is honored; here because copy-config replaces the runtime copy.
       meta: {
         migrations: {
           skillWorkshopPlugin: true,

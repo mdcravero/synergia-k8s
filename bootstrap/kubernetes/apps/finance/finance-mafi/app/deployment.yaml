@@ -1,10 +1,4 @@
-# Finance MaFi: construction expense tracker (API + PWA in one image).
-# Source: https://github.com/mdcravero/finance-mafi (private). Image tag is bumped by Renovate.
-#
-# Database: prepared by the Zalando operator (tools/postgresql/cluster → preparedDatabases.finance_mafi).
-# The operator writes the credentials straight into this namespace (secretNamespace: finance):
-#   - owner user  → runs migrations (initContainer, dbmate)
-#   - writer user → used by the app (no DDL)
+# Database from Zalando preparedDatabases: the owner user runs migrations, the writer user runs the app.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -94,7 +88,7 @@ spec:
                 secretKeyRef:
                   name: finance-mafi-writer-user.postgres-cluster.credentials.postgresql.acid.zalan.do
                   key: password
-            # Spilo uses a self-signed certificate: encrypted, not verified (same as Homebox/Authelia)
+            # Spilo's certificate is self-signed: encrypted, not verified.
             - name: DATABASE_URL
               value: postgres://$(DB_USER):$(DB_PASSWORD)@postgres-cluster.tools.svc.cluster.local:5432/finance_mafi?sslmode=no-verify
             - name: ATTACHMENTS_DIR
@@ -102,7 +96,7 @@ spec:
             # Authelia group allowed to use the app (Remote-Groups header)
             - name: AUTH_GROUP
               value: finance
-            # Old addresses that only redirect here: their /sw.js removes the worker an old version left (ingress-old-host.yaml)
+            # Old hosts that only redirect here; the app serves them a /sw.js that removes the old worker.
             - name: RETIRED_HOSTS
               value: finance.synergia.net.ar
           volumeMounts:

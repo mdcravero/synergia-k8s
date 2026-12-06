@@ -1,11 +1,4 @@
-# slskd's application directory: slskd.yml, logs and the SQLite databases
-# (transfers, searches, share cache).
-#
-# On Longhorn (synergia-05's eMMC), not NFS: slskd writes its transfers
-# database from many concurrent downloads, and over NFS SQLite failed with
-# "database is locked" within minutes of the first run (2026-11-30), failing
-# downloads. Longhorn volumes only attach on synergia-05, so the Deployment is
-# pinned there. The volume joins Longhorn's daily backup.
+# Longhorn, not NFS: SQLite over NFS failed with "database is locked" under concurrent downloads.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

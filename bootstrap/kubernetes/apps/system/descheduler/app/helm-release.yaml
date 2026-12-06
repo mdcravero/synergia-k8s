@@ -1,18 +1,5 @@
 ---
-# Descheduler: moves unpinned pods off a node whose memory requests are too
-# high, so the scheduler can place them on an emptier node.
-#
-# Why: the scheduler only balances when a pod is created. After a cold start
-# (power cut) the pods pile onto the first node that becomes Ready. On
-# 2026-12-04 synergia-05 reached ~90% memory requests and thrashed: no page
-# cache left, liveness probes and leader leases timed out, and 13 containers
-# restarted. Moving pods by hand fixed it; this does the same automatically.
-#
-# Policy: LowNodeUtilization on memory requests only (not live usage). It acts
-# only when at least one node is above 70% and at least one is below 50%, and
-# evicts at most 3 pods per run, hourly from 02:00 to 07:00.
-# Manual run (after a power cut, once every node is Ready):
-#   kubectl --context admin@synergia-k8s -n kube-system create job --from=cronjob/descheduler descheduler-manual-$(date +%s)
+# Rebalances memory requests after a cold start piles pods onto one node.
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
@@ -34,8 +21,7 @@ spec:
     schedule: "0 2-7 * * *"
     timeZone: America/Argentina/Cordoba
     startingDeadlineSeconds: 300
-    # Also applies to manual jobs created from the CronJob, which the
-    # history limits do not clean up. Logs stay in Loki.
+    # Also cleans up manual jobs, which the history limits skip.
     ttlSecondsAfterFinished: 86400
     resources:
       requests:
@@ -48,33 +34,20 @@ spec:
           pluginConfig:
             - name: DefaultEvictor
               args:
-                # Only evict a pod if it fits on another node (node selector,
-                # affinity, taints, free requests). Pods pinned to one node
-                # (type=wk-amd: Jellyfin, OpenClaw, Grafana, Loki, Tempo) are
-                # never evicted.
+                # Only evict pods that fit on another node, so pinned pods never move.
                 nodeFit: true
-                # After a power cut every pod is new, so a manual run only
-                # helps once they pass this age. 30m leaves the Raspberry Pis
-                # time to finish pulling images after a cold start.
+                # Gives pods time to finish pulling images after a cold start.
                 minPodAge: 30m
                 labelSelector:
                   matchExpressions:
-                    # PostgreSQL (Zalando/Spilo): a restart takes Authelia,
-                    # Homebox, the finance apps and the HA recorder down.
-                    # Its PDB already blocks eviction; this keeps it explicit.
+                    # PostgreSQL: its PDB already blocks eviction; kept explicit.
                     - key: application
                       operator: NotIn
                       values: [spilo]
                     - key: app
                       operator: NotIn
                       values: [home-assistant]
-                    # prometheus-pushgateway and homarr have no requests
-                    # (BestEffort). The descheduler evicts BestEffort pods
-                    # first, but moving them frees no requests, so they would
-                    # waste the eviction budget. The pushgateway also loses
-                    # every pushed metric on restart.
-                    # tempo keeps all traces in an emptyDir; it is pinned to
-                    # synergia-05 already, listed here in case that changes.
+                    # BestEffort pods free no requests; pushgateway and tempo lose their data on restart.
                     - key: app.kubernetes.io/name
                       operator: NotIn
                       values: [prometheus-pushgateway, homarr, tempo]
@@ -82,13 +55,10 @@ spec:
                     - key: batch.kubernetes.io/job-name
                       operator: DoesNotExist
                 podProtections:
-                  # Allow pods with emptyDir: in every movable pod it holds
-                  # only scratch data (/tmp, the s6 /run of LinuxServer images,
-                  # config rendered by an init container).
+                  # In every movable pod, emptyDir holds only scratch data.
                   defaultDisabled:
                     - PodsWithLocalStorage
-                  # Longhorn volumes are RWO and tied to one node: never move
-                  # their pods.
+                  # Longhorn volumes are RWO and tied to one node.
                   extraEnabled:
                     - PodsWithPVC
                   config:
@@ -97,8 +67,7 @@ spec:
                         - name: longhorn
             - name: LowNodeUtilization
               args:
-                # Percent of allocatable memory requested. Resources not
-                # listed (cpu, pods) default to 100, so they never count.
+                # Percent of allocatable memory requested; unlisted resources default to 100.
                 thresholds:
                   memory: 50
                 targetThresholds:
@@ -116,8 +85,7 @@ spec:
                     - longhorn-system
                     - nfs-storage
                     - backup-system
-                    # Single-replica front door: an eviction cuts all
-                    # external access and SSO.
+                    # Single replica: an eviction cuts all external access and SSO.
                     - traefik
                     - security
                     # OpenClaw: pinned and Longhorn-backed; listed for clarity.

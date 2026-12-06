@@ -11,9 +11,7 @@ kind: Namespace
 metadata:
   name: metallb-system
   annotations:
-    # Never let Flux delete this namespace, even if a Kustomization drops it:
-    # it holds a whole app (pods, PVCs). It was declared in two Kustomizations
-    # until 2026-10-19.
+    # Never let Flux prune this namespace: it holds a whole app (pods, PVCs).
     kustomize.toolkit.fluxcd.io/prune: disabled
   labels:
     name: metallb-system
@@ -26,9 +24,7 @@ kind: Namespace
 metadata:
   name: traefik
   annotations:
-    # Never let Flux delete this namespace, even if a Kustomization drops it:
-    # it holds a whole app (pods, PVCs). It was declared in two Kustomizations
-    # until 2026-10-19.
+    # Never let Flux prune this namespace: it holds a whole app (pods, PVCs).
     kustomize.toolkit.fluxcd.io/prune: disabled
   labels:
     name: traefik
@@ -38,9 +34,7 @@ kind: Namespace
 metadata:
   name: nfs-storage
   annotations:
-    # Never let Flux delete this namespace, even if a Kustomization drops it:
-    # it holds a whole app (pods, PVCs). It was declared in two Kustomizations
-    # until 2026-10-19.
+    # Never let Flux prune this namespace: it holds a whole app (pods, PVCs).
     kustomize.toolkit.fluxcd.io/prune: disabled
   labels:
     name: nfs-storage
@@ -78,7 +72,7 @@ metadata:
   name: monitoring
   labels:
     name: monitoring
-    # Added PodSecurity privileged labels to allow prometheus-node-exporter host access
+    # prometheus-node-exporter needs host access.
     pod-security.kubernetes.io/enforce: privileged
     pod-security.kubernetes.io/audit: privileged
     pod-security.kubernetes.io/warn: privileged
@@ -106,8 +100,7 @@ metadata:
   name: longhorn-system
   labels:
     name: longhorn-system
-    # Longhorn runs privileged containers to manage disks and mount volumes;
-    # Talos enforces "baseline" by default, which would block them.
+    # Longhorn runs privileged containers; Talos enforces baseline by default.
     pod-security.kubernetes.io/enforce: privileged
     pod-security.kubernetes.io/audit: privileged
     pod-security.kubernetes.io/warn: privileged

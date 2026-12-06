@@ -19,10 +19,7 @@ spec:
         run: radarr
       annotations: {}
     spec:
-      # linuxserver.io non-root mode (the image supports it): start as the
-      # app user instead of root. PUID/PGID have no effect in this mode;
-      # the uid/gid match them and /config's owner. s6 needs a writable /run
-      # (the emptyDir below), and LSIO_NON_ROOT_USER selects the mode.
+      # linuxserver.io non-root mode: the uid/gid match /config's owner; s6 needs the writable /run below.
       securityContext:
         runAsUser: 1000
         runAsGroup: 1000
@@ -38,10 +35,7 @@ spec:
               value: "1000"
             - name: TZ
               value: "America/Argentina/Cordoba"
-            # The image detects non-root mode from /run's owner, and an
-            # emptyDir is always owned by root, so set the flag the
-            # detection would set. Without it, init takes the root path
-            # (usermod, chown, s6-setuidgid) and the app never starts.
+            # /run is a root-owned emptyDir, so set the flag non-root detection would set; without it the app never starts.
             - name: LSIO_NON_ROOT_USER
               value: "1"
           image: lscr.io/linuxserver/radarr:version-6.1.1.10360
@@ -76,10 +70,7 @@ spec:
         - name: config
           persistentVolumeClaim:
             claimName: radarr-config
-        # The library and the download clients' folders (under
-        # /media/downloads) share this one volume, so imports are
-        # hardlinks. The remote path mappings translate the clients'
-        # /downloads/ to /media/downloads/{torrents/<app>,usenet}/.
+        # Library and download folders share this volume, so imports are hardlinks; remote path mappings point /downloads/ here.
         - name: media
           persistentVolumeClaim:
             claimName: jellyfin-media

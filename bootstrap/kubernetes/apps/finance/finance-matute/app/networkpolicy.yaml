@@ -1,6 +1,4 @@
-# The namespace denies all ingress by default (see finance-mafi/app/networkpolicy.yaml).
-# The app trusts the Remote-* headers set by Authelia via Traefik: only Traefik may reach the pod
-# (kubelet probes come from the host and are allowed by Cilium).
+# Ingress from Traefik only.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

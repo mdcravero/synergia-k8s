@@ -1,7 +1,4 @@
-# Soularr's config.ini. Soularr expands environment variables in its values
-# (os.path.expandvars), so the two API keys come from secret-slskd through
-# the Deployment's env and never sit in this ConfigMap.
-# Options: https://github.com/mrusse/soularr/blob/main/config.ini
+# Soularr expands env vars, so the API keys come from secret-slskd through the Deployment's env.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -12,8 +9,7 @@ data:
     [Lidarr]
     api_key = ${LIDARR_API_KEY}
     host_url = http://lidarr.media.svc.cluster.local:8686
-    # slskd's finished downloads as Lidarr sees them (Lidarr mounts the
-    # whole media volume at /media).
+    # As Lidarr sees it (the whole media volume at /media).
     download_dir = /media/downloads/soulseek/complete
     disable_sync = False
 
