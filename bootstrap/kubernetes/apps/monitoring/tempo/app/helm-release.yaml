@@ -11,8 +11,7 @@ spec:
       reconcileStrategy: ChartVersion
       sourceRef:
         kind: HelmRepository
-        # grafana-community, defined in ../../grafana/app/helm-source.yaml.
-        # grafana-labs stopped publishing the tempo chart on 2026-01-30.
+        # Defined in ../../grafana/app/helm-source.yaml (grafana-community).
         name: grafana
       version: 3.2.1
   interval: 30m

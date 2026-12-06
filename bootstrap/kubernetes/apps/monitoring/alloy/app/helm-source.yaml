@@ -1,6 +1,5 @@
 ---
-# Not "grafana": that name is taken by the grafana app's source, which
-# points at the grafana-community chart repository.
+# Not "grafana": that name is the grafana-community source.
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: HelmRepository
 metadata:

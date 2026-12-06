@@ -80,11 +80,6 @@ data:
     nodeSelector:
       type: wk-amd
 
-    # Grafana ran with no requests or limits, as a BestEffort pod (see the
-    # same change in prometheus-values). Peaks over 15 days on 2026-11-28:
-    # 705 MiB working set, 307 MiB RSS; at rest it sits near 250 MiB. The
-    # limit is about 1.45 times the working-set peak. CPU stays unset, as
-    # elsewhere in the repo.
     resources:
       requests:
         memory: 384Mi
@@ -118,32 +113,22 @@ data:
           gnetId: 1860
           revision: 37
           datasource: Prometheus
-        # Postgres (the Zalando cluster's postgres-exporter sidecar). A new
-        # file name on purpose: "postgresql.json" once held two dashboards
-        # (9628, then 12485) and Grafana tangled them under one internal ID.
+        # Postgres exporter. Not postgresql.json: that name tangled two dashboards' IDs.
         postgresql-database:
           gnetId: 9628
           revision: 8
           datasource: Prometheus
-        # Flux's official dashboards, pinned to a commit of
-        # fluxcd/flux2-monitoring-example. "Cluster Stats" reads
-        # gotk_resource_info from kube-state-metrics; "Control Plane" reads
-        # the controllers' own metrics (flux-system scrape job). Both pick
-        # the Prometheus datasource through their DS_PROMETHEUS variable.
+        # Flux's official dashboards (fluxcd/flux2-monitoring-example), pinned to a commit.
         flux-cluster:
           url: https://raw.githubusercontent.com/fluxcd/flux2-monitoring-example/7ab65dc8b90f7a6751d88f18bbb4e1bee33bf334/monitoring/configs/dashboards/cluster.json
         flux-control-plane:
           url: https://raw.githubusercontent.com/fluxcd/flux2-monitoring-example/7ab65dc8b90f7a6751d88f18bbb4e1bee33bf334/monitoring/configs/dashboards/control-plane.json
-        # Alertmanager's own health (notifications, silences, config
-        # reloads); imported by hand on 2026-07-09 and now provisioned.
+        # Alertmanager's own health.
         alertmanager:
           gnetId: 9578
           revision: 4
           datasource: Prometheus
-        # Isovalent's official Cilium dashboards; the metrics come from the
-        # cilium-agent and hubble scrape jobs, which keep the pod and k8s_app
-        # labels these dashboards filter on. The operator dashboard (16612)
-        # is left out: most of its panels are for AWS ENI/EC2 IPAM.
+        # Isovalent's Cilium dashboards; the operator one (16612) is AWS-specific.
         cilium-agent:
           gnetId: 16611
           revision: 1
@@ -152,15 +137,13 @@ data:
           gnetId: 16613
           revision: 1
           datasource: Prometheus
-        # Log viewer for Loki ("Logs / App"). Dropped from this list by
-        # mistake in 09fe3e5a; its file kept it alive on the Grafana PVC.
+        # Log viewer for Loki ("Logs / App").
         loki-logs:
           gnetId: 13639
           revision: 2
           datasource: loki-home
 
-        # Omada network syslog (Alloy -> Loki, plus Alloy's counters in
-        # Prometheus). Built through the Grafana MCP on 2026-10-30.
+        # Omada syslog (Loki, plus Alloy's counters in Prometheus).
         omada-network:
           json: |-
             {
@@ -717,9 +700,7 @@ data:
               "weekStart": ""
             }
 
-        # The cluster nodes' temperatures from node-exporter's hwmon
-        # collector: the hottest sensor of each node, then every sensor for
-        # detail. The red line is the NodeTemperatureHigh alert (75 °C).
+        # Node temperatures (hwmon); the red line is NodeTemperatureHigh.
         node-temperatures:
           datasource: Prometheus
           json: |-
@@ -799,9 +780,7 @@ data:
               ]
             }
 
-        # etcd on the three control planes (Prometheus job "etcd", metrics on
-        # :2381 via listen-metrics-urls in synergia-k8s-talos). The red lines
-        # are the thresholds of the etcd alerts.
+        # etcd on the control planes; the red lines are the etcd alert thresholds.
         etcd:
           datasource: Prometheus
           json: |-
@@ -1251,11 +1230,7 @@ data:
               ]
             }
 
-        # Per-container CPU and memory against requests and limits, from the
-        # kubelet-cadvisor job (which keeps only seven container_* metrics)
-        # and kube-state-metrics. Replaces gnetId 315, whose 2016 queries use
-        # labels Kubernetes no longer sets. The 7-day memory peak table is the
-        # signal Goldilocks gave; thresholds match the container alerts.
+        # Per-container CPU and memory against requests and limits (cAdvisor + kube-state-metrics).
         pod-resources:
           datasource: Prometheus
           json: |-
@@ -1743,9 +1718,7 @@ data:
     datasources:
       datasources.yaml:
         apiVersion: 1
-        # Provisioning never removes a datasource that leaves the list below,
-        # so it is deleted here. A no-op once it is gone; drop this with
-        # loki-stack.
+        # Provisioning never removes datasources; drop this with loki-stack.
         deleteDatasources:
           - name: loki-next
             orgId: 1
@@ -1773,25 +1746,19 @@ data:
             queryType: "range"
             metrics: false
             logs: true
-            # The trace_id in Traefik's JSON access log links to the trace in
-            # Tempo. $$ escapes Grafana's environment variable expansion in
-            # provisioning files.
+            # Links the trace_id in Traefik's access log to Tempo; $$ escapes env expansion.
             derivedFields:
               - name: TraceID
                 matcherRegex: '"trace_id":"(\w+)"'
                 datasourceUid: tempo
                 url: '$${__value.raw}'
           name: loki-home
-          # The uid Grafana gave it, pinned: dashboards and Tempo's
-          # trace-to-logs link point at it.
+          # Pinned uid: dashboards and Tempo's trace-to-logs link use it.
           uid: PFD47E6011A697DC0
           type: loki
-          # Loki 3 (monitoring/loki) since the cutover on 2026-11-28; before,
-          # loki-stack's Loki 2.9. Same labels, minus promtail's filename.
+          # Loki 3 (monitoring/loki).
           url: http://loki.monitoring.svc.cluster.local:3100
-        # Loki 2.9 (loki-stack), read-only since the cutover: nothing writes
-        # to it, and it keeps the lines from before 2026-11-28 until they age
-        # out (30 days, by 2026-12-28). Then loki-stack and this entry go.
+        # Loki 2.9 (loki-stack), read-only; goes away with loki-stack.
         - access: proxy
           basicAuth: false
           isDefault: false
@@ -1802,9 +1769,7 @@ data:
           uid: loki-legacy
           type: loki
           url: http://loki-stack:3100
-        # Tempo (monitoring/tempo): Traefik's traces, a trial until
-        # 2026-12-12. From a trace, "Logs for this span" opens Traefik's
-        # access log lines with the same trace_id in loki-home.
+        # Tempo: Traefik's traces; "Logs for this span" opens matching lines in loki-home.
         - access: proxy
           basicAuth: false
           isDefault: false

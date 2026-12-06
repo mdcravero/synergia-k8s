@@ -8,16 +8,9 @@ data:
     # Chart 28+: disable default scrapeConfigs map so scrape jobs are only those in serverFiles.prometheus.yml
     scrapeConfigs: null
 
-    # Memory requests and limits on server, its reload sidecar,
-    # kube-state-metrics and Alertmanager (and Grafana, in its own release).
-    # They ran with none, as BestEffort pods: the scheduler did not count
-    # them, and they were the first to be killed when a node ran short.
-    # Each limit is at least 1.4 times the 15-day working-set peak measured
-    # on 2026-11-28, so ContainerMemoryNearLimit (RSS above 90%) stays
-    # quiet. CPU stays unset, as elsewhere in the repo.
+    # Memory limits are at least 1.4x the observed working-set peak; CPU stays unset.
     configmapReload:
       prometheus:
-        # Peak: 44 MiB working set, 8 MiB RSS.
         resources:
           requests:
             memory: 16Mi
@@ -30,15 +23,11 @@ data:
     server:
       name: server
 
-      # Time and size caps. The PVC lives on NFS, which does not enforce its 8Gi
-      # size, so retentionSize is what keeps the TSDB from filling the shared
-      # NFS disk. Usage was ~0.85 GiB for 15 days on 2026-10-14.
+      # retentionSize: NFS does not enforce the PVC size.
       retention: "15d"
       retentionSize: "6GB"
 
-      # Peak: 538 MiB working set, 320 MiB RSS. The limit has extra room:
-      # on restart Prometheus replays its WAL and memory jumps, and an OOM
-      # kill there would repeat on every restart.
+      # Extra room: WAL replay on restart spikes memory.
       resources:
         requests:
           memory: 512Mi
@@ -60,11 +49,7 @@ data:
         - name: PGID
           value: "1000"
 
-      # ClusterIP, not LoadBalancer: on the LAN it answered with no auth, and
-      # with web.enable-lifecycle (needed by the localhost reload sidecar) any
-      # host, IoT and Guest VLANs included, could POST /-/quit and stop
-      # alerting. Grafana uses this Service; people use the Authelia-protected
-      # ingress below.
+      # ClusterIP only; people use the ingress below.
       service:
         enabled: true
         annotations: {}
@@ -84,20 +69,12 @@ data:
 
     kube-state-metrics:
       enabled: true
-      # Peak: 123 MiB working set, 86 MiB RSS. Grows with the number of
-      # objects in the cluster.
       resources:
         requests:
           memory: 96Mi
         limits:
           memory: 256Mi
-      # Flux 2.1+ dropped its gotk_reconcile_condition metric; the state of
-      # each Flux object now comes from kube-state-metrics as
-      # gotk_resource_info. Config from fluxcd/flux2-monitoring-example
-      # (7ab65dc8), minus the image.toolkit kinds, which are not installed,
-      # and minus its collectors: [] / --custom-resource-state-only, which
-      # would drop the standard metrics that the pod, node and backup
-      # alerts use.
+      # Flux object state as gotk_resource_info (fluxcd/flux2-monitoring-example), keeping the standard metrics.
       rbac:
         extraRules:
         - apiGroups:
@@ -517,10 +494,7 @@ data:
                 target_label: instance
               - source_labels: [__meta_kubernetes_pod_node_name]
                 target_label: node
-          # etcd on the three control planes. Talos runs etcd outside
-          # Kubernetes; listen-metrics-urls (synergia-k8s-talos) exposes its
-          # metrics over plain HTTP on 2381. Targets come from the Node
-          # objects, so instance is the node name, as in the node-exporter job.
+          # etcd metrics on 2381 (listen-metrics-urls in Talos); instance is the node name.
           - job_name: etcd
             kubernetes_sd_configs:
               - role: node
@@ -556,16 +530,12 @@ data:
                 target_label: __address__
               - source_labels: [__meta_kubernetes_pod_label_app]
                 target_label: instance
-              # The Flux dashboards select controllers by namespace and pod,
-              # and use [1m] rates (hence 30s, as for Cilium).
+              # 30s: the Flux dashboards use [1m] rates.
               - source_labels: [__meta_kubernetes_namespace]
                 target_label: namespace
               - source_labels: [__meta_kubernetes_pod_name]
                 target_label: pod
-          # Grafana Alloy, the syslog receiver for the Omada network gear.
-          # Exposes loki_source_syslog_entries_total and
-          # loki_source_syslog_parsing_errors_total. Selected by release
-          # (instance) because alloy-logs pods carry the same name label.
+          # Alloy syslog receiver; selected by instance because alloy-logs shares the name label.
           - job_name: alloy
             kubernetes_sd_configs:
               - role: pod
@@ -578,9 +548,7 @@ data:
                 regex: alloy;http-metrics
               - source_labels: [__meta_kubernetes_pod_name]
                 target_label: instance
-          # alloy-logs, the per-node pod log collector (DaemonSet). Exposes
-          # loki_source_file_*, loki_write_sent_entries_total and
-          # loki_write_dropped_entries_total.
+          # alloy-logs, the per-node log collector.
           - job_name: alloy-logs
             kubernetes_sd_configs:
               - role: pod
@@ -595,7 +563,7 @@ data:
                 target_label: instance
               - source_labels: [__meta_kubernetes_pod_node_name]
                 target_label: node
-          # Loki 3 (single binary). loki-stack's Loki 2.9 was never scraped.
+          # Loki 3 (single binary).
           - job_name: loki
             kubernetes_sd_configs:
               - role: pod
@@ -608,8 +576,7 @@ data:
                 regex: loki;loki;http-metrics
               - source_labels: [__meta_kubernetes_pod_name]
                 target_label: instance
-          # Tempo (single binary, a trial until 2026-12-12). No alerts: the
-          # traces are disposable.
+          # Tempo. No alerts: traces are disposable.
           - job_name: tempo
             kubernetes_sd_configs:
               - role: pod
@@ -622,12 +589,7 @@ data:
                 regex: tempo;tempo;prom-metrics
               - source_labels: [__meta_kubernetes_pod_name]
                 target_label: instance
-          # Cilium agents and operator run on hostNetwork, so pod IP = node IP.
-          # Keeping one container port per job gives one target per pod.
-          # The official Cilium dashboards (grafana.com 16611, 16613) filter on
-          # pod and k8s_app and use [1m] rate windows, so these two jobs keep
-          # both labels and scrape every 30s: with the global 1m interval a
-          # 1m window holds a single sample and rate() returns nothing.
+          # hostNetwork: one container port per job gives one target per pod; 30s so [1m] rates work.
           - job_name: cilium-agent
             scrape_interval: 30s
             kubernetes_sd_configs:
@@ -674,13 +636,7 @@ data:
                 regex: operator;9963
               - source_labels: [__meta_kubernetes_pod_node_name]
                 target_label: instance
-          # Per-container CPU and memory from each kubelet's cAdvisor, scraped
-          # directly on :10250 with Prometheus' service account (RBAC
-          # nodes/metrics). Only six metric families are kept, and pause and
-          # pod-level series are dropped: a few hundred series in total.
-          # insecure_skip_verify: synergia-05's kubelet serves a self-signed
-          # certificate (no rotate-server-certificates there); the bearer
-          # token still authenticates every request.
+          # Kubelet cAdvisor on :10250, filtered to a few container metrics; one kubelet cert is self-signed.
           - job_name: kubelet-cadvisor
             scheme: https
             metrics_path: /metrics/cadvisor
@@ -735,10 +691,7 @@ data:
                 target_label: __address__
               - action: labelmap
                 regex: __meta_kubernetes_pod_label_(.+)
-              # The "PostgreSQL Database" dashboard (grafana.com 9628) selects
-              # by release, the Helm label of the exporter chart it was made
-              # for. Here the exporter is a sidecar of the Zalando cluster, so
-              # its cluster-name stands in. Only pods with that label get it.
+              # The PostgreSQL dashboard selects by release; the cluster name stands in.
               - source_labels: [__meta_kubernetes_pod_label_cluster_name]
                 regex: (.+)
                 target_label: release
@@ -749,8 +702,7 @@ data:
                 action: replace
                 target_label: kubernetes_pod_name
           - job_name: desktop-pop-os
-            # 15s en lugar del global de 1m: para forense de cuelgues la resolución
-            # importa, y es un solo target.
+            # 15s instead of the global 1m: finer resolution for hang forensics.
             scrape_interval: 15s
             scrape_timeout: 10s
             static_configs:
@@ -807,10 +759,7 @@ data:
                   description: "CronJob renovate has had no successful run in 48 hours. This catches the case where jobs keep running and failing, which the PR-based Telegram workflow cannot see because it only fires when a pull request is opened."
           - name: flux
             rules:
-              # gotk_resource_info comes from kube-state-metrics (see its
-              # customResourceState above). These alerts used
-              # gotk_reconcile_condition, which Flux removed in 2.1, so they
-              # could not fire (2026-10-31). Suspended objects are skipped.
+              # From kube-state-metrics (customResourceState above); suspended objects are skipped.
               - alert: FluxHelmReleaseFailed
                 expr: |
                   gotk_resource_info{customresource_kind="HelmRelease",ready="False",suspended!="true"} == 1
@@ -820,9 +769,7 @@ data:
                 annotations:
                   summary: "HelmRelease {{ $labels.exported_namespace }}/{{ $labels.name }} is not Ready"
                   description: "Run: flux get hr -n {{ $labels.exported_namespace }} {{ $labels.name }}. A stalled release (RetriesExceeded) needs flux reconcile hr --reset after the fix."
-              # 15m, not 5m: a Kustomization also reports Ready=False while it
-              # waits on a dependency (DependencyNotReady), and a long Helm
-              # upgrade upstream (Cilium, Longhorn) can last several minutes.
+              # 15m: Kustomizations report Ready=False while they wait on dependencies.
               - alert: FluxKustomizationFailed
                 expr: |
                   gotk_resource_info{customresource_kind="Kustomization",ready="False",suspended!="true"} == 1
@@ -832,12 +779,7 @@ data:
                 annotations:
                   summary: "Kustomization {{ $labels.exported_namespace }}/{{ $labels.name }} is not Ready"
                   description: "Run: flux get ks -n {{ $labels.exported_namespace }} {{ $labels.name }}"
-              # 30m, not 15m: Flux keeps serving the last artifact while a
-              # source is not Ready, so nothing breaks in the meantime. On
-              # 2026-12-01 an 11-minute internet outage left every source not
-              # Ready; tools/postgres-operator alone crossed 15m, only because
-              # its retry backoff put its next attempt 6 minutes after the
-              # internet was back.
+              # 30m: Flux keeps serving the last artifact meanwhile, and retry backoff adds minutes.
               - alert: FluxSourceNotReady
                 expr: |
                   gotk_resource_info{customresource_kind=~"GitRepository|HelmRepository|OCIRepository|Bucket",ready="False",suspended!="true"} == 1
@@ -886,17 +828,7 @@ data:
                 annotations:
                   summary: "PostgreSQL connection count high"
                   description: "Total backends across databases is {{ $value }} (cluster max_connections is 100) on {{ $labels.instance }}."
-              # The postgres-cluster Service has no selector. With
-              # PATRONI_KUBERNETES_USE_ENDPOINTS=true, Patroni writes its own pod
-              # IP into the endpoint and rewrites it every cycle, so a manual
-              # patch is reverted. After the 2026-10-02 power cut the pod
-              # restarted in place with a new IP, but Patroni kept advertising
-              # the old one (10.244.1.213) from about 15:45 to 17:00 UTC.
-              # Authelia, n8n and Homebox crash-looped and SSO was down. The
-              # likely cause is POD_IP from the downward API keeping its
-              # pre-reboot value. The exporter connects over localhost, so the
-              # other Postgres alerts saw nothing. Checked against 7 days of
-              # history: it matches exactly that window and nothing else.
+              # The Service has no selector and Patroni writes its pod IP into the endpoint; fires if it goes stale.
               - alert: PostgresqlMasterEndpointStale
                 expr: |
                   (
@@ -916,13 +848,7 @@ data:
                 annotations:
                   summary: "postgres-cluster Service does not point at the Postgres pod"
                   description: "The endpoint address is '{{ $labels.address }}' (empty means no endpoint), and no postgres-cluster pod has that IP. Every app that uses Postgres (Authelia, Homebox, Home Assistant, the finance apps) times out, and Authelia down means SSO is down. Compare kubectl get endpoints -n tools postgres-cluster with kubectl get pod -n tools postgres-cluster-0 -o wide. Patching the endpoint does not stick, because Patroni rewrites it. Recreate the pod so it starts with a fresh POD_IP: kubectl delete pod -n tools postgres-cluster-0 (short DB outage)."
-              # The HA recorder gives up after ~10 failed connection attempts at
-              # startup and never retries, so HA keeps running with no history.
-              # After the 2026-10-02 power cut HA started before Postgres was
-              # ready and lost ~32h of history (14:41Z on 10-02 to 23:04Z on
-              # 10-03) unnoticed. A working recorder always holds a connection to
-              # the homeassistant database; pg_up guards against Postgres itself
-              # being down, which PostgresqlNotResponding already covers.
+              # The HA recorder gives up after ~10 failed connections at startup and never retries.
               - alert: HomeAssistantRecorderDisconnected
                 expr: |
                   sum(pg_stat_activity_count{datname="homeassistant"}) == 0
@@ -934,9 +860,7 @@ data:
                 annotations:
                   summary: "Home Assistant recorder is not connected to Postgres"
                   description: "No connections to the homeassistant database for 15 minutes while Postgres is up. Home Assistant is not saving history, and the lost data cannot be recovered. Usually the recorder gave up at startup because Postgres was not ready yet. Restart HA: kubectl -n tools rollout restart deployment/home-assistant"
-          # Cluster nodes only: job="node-exporter" leaves out the pop-os
-          # workstation, which is scraped by its own job and would otherwise
-          # report a "reboot" every time the PC is switched on.
+          # Cluster nodes only: the workstation job would report a reboot on every power-on.
           - name: nodes
             rules:
               - alert: NodeFilesystemAlmostFull
@@ -974,18 +898,12 @@ data:
                 for: 5m
                 labels:
                   severity: critical
-                  # kube-state-metrics reports the node in "node"; "instance" is
-                  # its own address. Copy the node name over so the Telegram
-                  # message, which prints instance, says which node it is.
+                  # Copy the node name into instance: the Telegram message prints instance.
                   instance: "{{ $labels.node }}"
                 annotations:
                   summary: "Node {{ $labels.node }} is NotReady"
                   description: "kubelet on {{ $labels.node }} has not reported Ready for 5 minutes. A planned reboot takes about 4 minutes, so this is longer than that. Check talosctl -n <ip> health and dmesg; on a control-plane node also check etcd members."
-              # The hottest hwmon sensor of each node (the SoC; on synergia-05
-              # also any other sensor it exposes). The RPi4 firmware starts
-              # slowing the CPU down at 80 °C, so 75 °C for 10 minutes leaves
-              # time to act first. On 2026-11-11, with the rack at ~28 °C, the
-              # nodes read 38-46 °C. Dashboard: "Node Temperatures".
+              # Hottest hwmon sensor per node; firmware throttling starts at 80 C.
               - alert: NodeTemperatureHigh
                 expr: |
                   max by (instance) (node_hwmon_temp_celsius{job="node-exporter"}) > 75
@@ -995,9 +913,7 @@ data:
                 annotations:
                   summary: "{{ $labels.instance }} is at {{ $value | printf \"%.0f\" }} °C"
                   description: "The hottest sensor on {{ $labels.instance }} has been above 75 °C for 10 minutes; at 80 °C a Raspberry Pi 4 slows its CPU down. Compare with the rack sensor in Home Assistant (Rack Climate Temp): if the rack is hot too, open the rack door; if only this node is hot, check its fan (PoE HAT on the RPi4s) and what is running on it."
-          # etcd on the RPi4 control planes writes to USB SSDs, the weakest
-          # part of the cluster. Thresholds follow the upstream etcd mixin.
-          # One member down keeps quorum (2 of 3); two stop the control plane.
+          # Thresholds follow the upstream etcd mixin. One member down keeps quorum.
           - name: etcd
             rules:
               - alert: EtcdMemberDown
@@ -1057,12 +973,7 @@ data:
                   description: "At 100 % etcd raises the NOSPACE alarm and stops accepting writes. Defragment one member at a time: talosctl -n <ip> etcd defrag."
           - name: pods
             rules:
-              # Restarts rather than the CrashLoopBackOff state: a crash-looping
-              # pod alternates between Running and back-off, which would keep
-              # resetting a "for" clause. Over 2026-09-26..10-03 this would have
-              # fired only on real incidents: Jellyfin (PVC too small), OpenClaw
-              # (2026.9 upgrade), Homarr (probes after a drain), and Authelia, n8n
-              # and Homebox after the 2026-10-02 power cut.
+              # Restarts, not the CrashLoopBackOff state, which keeps resetting a for clause.
               - alert: PodCrashLooping
                 expr: |
                   max by (namespace, pod) (increase(kube_pod_container_status_restarts_total[15m])) >= 3
@@ -1077,9 +988,7 @@ data:
 
           - name: containers
             rules:
-              # One OOM kill is enough to notify: PodCrashLooping needs three
-              # restarts in 15 minutes. On 2026-10-13 Jellyfin was OOM-killed
-              # once during a transcode and nothing alerted.
+              # One OOM kill is enough to notify.
               - alert: ContainerOOMKilled
                 expr: |
                   (max by (namespace, pod, container) (kube_pod_container_status_last_terminated_reason{reason="OOMKilled"}) == 1)
@@ -1092,14 +1001,7 @@ data:
                 annotations:
                   summary: "{{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.container }}) was OOM-killed"
                   description: "The container hit its memory limit. Compare container_memory_rss with the limit around the kill, and raise the limit or find what spiked."
-              # Both memory alerts use RSS (anonymous memory), not the working
-              # set. The working set also counts active page cache, which the
-              # kernel reclaims before it OOM-kills anything. A download client
-              # fills any limit with the cache of the files it writes.
-              # trans-movies "peaked" at 99.8% of 192Mi on 2026-10-27, but
-              # Transmission itself held 9.5 MiB, the rest was cache, and it had
-              # 0 OOM kills. None of the apps here use tmpfs (emptyDir medium
-              # Memory), the one kind of file memory that is not reclaimable.
+              # RSS, not working set: page cache is reclaimable, and download clients fill limits with it.
               - alert: ContainerMemoryNearLimit
                 expr: |
                   max by (namespace, pod, container) (
@@ -1113,21 +1015,7 @@ data:
                 annotations:
                   summary: "{{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.container }}) uses {{ $value | humanizePercentage }} of its memory limit"
                   description: "Above 90% for 15 minutes: the next spike may OOM-kill it. Check whether the usage is steady or still growing before raising the limit."
-              # Early warning from the past week's peak, not the current value:
-              # Jellyfin idled at ~500Mi of 900Mi and only a transcode start
-              # crossed the limit. Grouped by container rather than pod, so a
-              # restart does not reset the window. It keeps firing until the
-              # limit is raised (or the peak ages out of the 7 days).
-              # Goldilocks gave the same signal; see the memory note about
-              # removing it once this has a few weeks of history.
-              # A container stuck at its CPU limit stalls: Bazarr (50m) starved
-              # its own SignalR keepalives on 2026-10-14, reconnect threads piled
-              # up, and memory ran out 80 minutes later. This would have fired
-              # about 50 minutes before that OOM kill.
-              # keep_firing_for: a long throttling spell hovers around the 50%
-              # line, and each dip below it sent a RESOLVED and, 30 minutes
-              # later, a new FIRING (trans-shows, 2026-11-25). Now one spell
-              # fires once and resolves 15 minutes after it really ends.
+              # A container stuck at its CPU limit stalls; keep_firing_for avoids flapping around 50%.
               - alert: ContainerCPUThrottled
                 expr: |
                   max by (namespace, container) (
@@ -1158,30 +1046,7 @@ data:
 
           - name: cilium
             rules:
-              # NetworkPolicies are enforced since 2026-10-13: a pod selected by
-              # a policy loses any traffic its rules do not allow. A new or
-              # changed policy, or a new client of a protected app, shows up here.
-              # keep_firing_for merges bursts: drops come in waves (an app
-              # retrying a blocked connection), and without it every wave
-              # sent its own FIRING/RESOLVED pair to Telegram (2026-10-20).
-              # Now a wave fires once, stays firing until an hour passes
-              # without drops, and the warning route repeats it every 24h.
-              # Since 2026-12-05 it reads Hubble's drop metric, which carries
-              # the source and destination workload ("namespace/deployment"
-              # or "reserved:world", "reserved:host"...), so the message says
-              # who was blocked instead of only the node. A source or
-              # destination without "/" is a pod on another node (see
-              # hubble.metrics in the cilium HelmRelease).
-              # A pair's counter appears with its first drop, and increase()
-              # skips a series' first sample: a burst that lands within one
-              # scrape (a client that gives up after a few retries) never
-              # fired (2026-12-05 test). The second half fires on any pair
-              # that did not exist 10 minutes ago. It waits until Prometheus
-              # has been up 15 minutes: after a restart with a gap of more
-              # than 5 minutes in the data, every pair looks new. From
-              # 2026-11-28 to 2026-12-05 this half matched 4 times besides
-              # the test, all real drops (ICMP to and from agents,
-              # flux-system and tools).
+              # Second half: pairs new in the last 10m, which increase() misses; waits 15m after a Prometheus restart.
               - alert: CiliumPolicyDrops
                 expr: |
                   sum by (source, destination, protocol) (increase(hubble_drop_total{reason="POLICY_DENIED"}[10m])) > 0
@@ -1201,15 +1066,7 @@ data:
                 annotations:
                   summary: "Cilium is dropping {{ $labels.protocol }} from {{ $labels.source }} to {{ $labels.destination }} by policy ({{ $value | printf \"%.0f\" }} packets in the last 10 minutes when it fired)"
                   description: "A NetworkPolicy is denying traffic: a policy that does not allow it selects the source (egress) or the destination (ingress). The Hubble UI or hubble observe --verdict DROPPED shows the flows. Fix the policy or the client. To stop dropping while debugging, set policyAuditMode: true in the cilium HelmRelease. Resolves after an hour without drops."
-              # egressDeny rules (contain-egress in media, security and
-              # traefik) drop as POLICY_DENY ("Policy denied by denylist"),
-              # which CiliumPolicyDrops does not count. Transmission is left
-              # out: its peers include private IPs, and it hits the denylist in
-              # benign bursts (2026-11-25/26: ~32k drops in 36 hours). Anything
-              # else hitting the denylist is an app reaching for the LAN, a
-              # node admin port or a MetalLB IP, which is the one mistake
-              # contain-egress turns into a silent failure. Same new-pair half
-              # as CiliumPolicyDrops, for the same reason.
+              # egressDeny drops (POLICY_DENY), which CiliumPolicyDrops does not count.
               - alert: CiliumDenylistDrops
                 expr: |
                   sum by (source, destination, protocol) (increase(hubble_drop_total{reason="POLICY_DENY", source!~"media/trans-.*"}[10m])) > 0
@@ -1229,9 +1086,7 @@ data:
                 annotations:
                   summary: "{{ $labels.source }} is hitting the egress denylist ({{ $labels.protocol }} to {{ $labels.destination }}, {{ $value | printf \"%.0f\" }} packets in the last 10 minutes when it fired)"
                   description: "An app in a namespace with contain-egress tried to reach the home LAN, a node admin port or a MetalLB IP. Usually a client configured with a LoadBalancer IP: use the Service name (svc.cluster.local) instead. hubble observe --verdict DROPPED --namespace <ns> shows the destination IP and port. Resolves after an hour without drops."
-              # A policy the agent cannot import leaves its endpoints on the
-              # previous rules, so the repo and the datapath disagree with no
-              # other symptom. 0 failures from 2026-11-20 to 2026-12-05.
+              # A policy the agent cannot import silently leaves the old rules in place.
               - alert: CiliumPolicyImportFailed
                 expr: |
                   sum by (instance) (increase(cilium_policy_change_total{outcome="fail"}[15m])) > 0
@@ -1271,14 +1126,7 @@ data:
 
           - name: internet
             rules:
-              # From the gateway's own online detection, which Alloy turns
-              # into a gauge from the ER605's syslog (alloy/app/configmap-
-              # alloy.yaml). Telegram is out of reach while the internet is
-              # down, so this lands when it comes back, next to the alerts
-              # the outage caused. On 2026-12-01 an 11-minute outage showed up
-              # only as CiliumPolicyDrops (ICMP host-unreachable from the
-              # gateway) and FluxSourceNotReady. 2m skips brief blips. No
-              # series (Alloy restarted, no event since) means no alert.
+              # From the gateway's online detection via Alloy; lands once Telegram is reachable again.
               - alert: InternetDown
                 expr: |
                   min by (wan) (loki_process_custom_omada_wan_online) == 0
@@ -1291,15 +1139,7 @@ data:
 
           - name: lan
             rules:
-              # Canary for silent packet loss on the way to the Wi-Fi clients.
-              # pop-os is scraped every 15 s through the gateway and the AP; a
-              # scrape over 0.25 s means TCP had to retransmit (200 ms RTO).
-              # Normal days peak at 1-3 % of scrapes in 30 min (2026-11-23 to
-              # 11-28). From 2026-11-30 15:03 to 2026-12-01 11:06 a bad AP
-              # cable lost ~10 % of packets with no error counter anywhere,
-              # and this ratio sat at 17-23 %. Only successful scrapes count
-              # (pop-os asleep is not loss), and with pop-os off there is no
-              # series, so no alert.
+              # Canary for silent packet loss: a scrape over 0.25 s means TCP retransmitted.
               - alert: WorkstationPacketLoss
                 expr: |
                   avg_over_time(((scrape_duration_seconds{job="desktop-pop-os"} > bool 0.25) and on(instance, job) (up{job="desktop-pop-os"} == 1))[30m:15s]) > 0.05
@@ -1312,8 +1152,7 @@ data:
 
           - name: syslog
             rules:
-              # absent(... == 1) also fires when the target is gone entirely,
-              # for example when the pod cannot be scheduled.
+              # absent(... == 1) also fires when the target is gone entirely.
               - alert: AlloySyslogReceiverDown
                 expr: |
                   absent(up{job="alloy"} == 1)
@@ -1344,8 +1183,7 @@ data:
                 annotations:
                   summary: "Loki is down"
                   description: "Pod logs and the Omada syslog are not being stored. Alloy retries pushes for a while and then drops them (see LogLinesDropped). Check kubectl --context admin@synergia-k8s -n monitoring get pods -l app.kubernetes.io/instance=loki and its logs; its volume is on Longhorn, so it only runs on synergia-05."
-              # One collector per node. The or vector(0) also covers the
-              # DaemonSet disappearing entirely.
+              # or vector(0) also covers the DaemonSet disappearing.
               - alert: LogCollectorMissing
                 expr: |
                   (count(up{job="alloy-logs"} == 1) or vector(0)) < count(kube_node_info)
@@ -1367,14 +1205,12 @@ data:
 
     alertmanager:
       enabled: true
-      # Peak: 46 MiB working set, 18 MiB RSS.
       resources:
         requests:
           memory: 32Mi
         limits:
           memory: 128Mi
       configmapReload:
-        # Peak: 38 MiB working set, 8 MiB RSS.
         resources:
           requests:
             memory: 16Mi
@@ -1401,9 +1237,7 @@ data:
           resolve_timeout: 5m
         route:
           receiver: telegram
-          # instance splits per-node alerts into one message each. Without it,
-          # three nodes rebooting together share a group, their summaries
-          # differ, and the Telegram message (CommonAnnotations) comes out empty.
+          # instance splits per-node alerts; otherwise CommonAnnotations comes out empty.
           group_by: ['alertname', 'namespace', 'instance']
           group_wait: 30s
           group_interval: 5m
