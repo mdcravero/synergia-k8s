@@ -39,7 +39,7 @@ spec:
 
       initContainers:
         - name: migrate
-          image: ghcr.io/mdcravero/finance-mafi:0.7.1
+          image: ghcr.io/mdcravero/finance-mafi:0.8.0
           command: ["dbmate", "--migrations-dir", "/app/db/migrations", "--no-dump-schema", "--wait", "up"]
           env:
             - name: DB_USER
@@ -69,7 +69,7 @@ spec:
 
       containers:
         - name: finance-mafi
-          image: ghcr.io/mdcravero/finance-mafi:0.7.1
+          image: ghcr.io/mdcravero/finance-mafi:0.8.0
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
