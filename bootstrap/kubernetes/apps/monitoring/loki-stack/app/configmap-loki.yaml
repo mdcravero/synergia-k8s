@@ -167,22 +167,14 @@ data:
               store: inmemory
           enable_api: true
 
-    # Off since the cutover to Loki 3 (2026-11-28): alloy-logs ships pod
-    # logs now. This Loki stays up read-only, as the loki-legacy datasource,
-    # until its 30 days of history age out; then loki-stack goes away.
+    # Off: alloy-logs ships pod logs. This Loki stays read-only until it is removed.
     promtail:
       enabled: false
       config:
         clients:
           - url: http://loki-stack.monitoring.svc.cluster.local:3100/loki/api/v1/push
         snippets:
-          # Pipeline of the chart's kubernetes-pods job, the one that ships
-          # every pod log. The replace stage blanks credentials passed in URLs
-          # before they reach Loki. Homarr polled Sonarr and Radarr every
-          # minute with ?apikey=<key>, and Traefik's access log stored the
-          # full RequestPath, so the keys sat in Loki for 30 days, readable
-          # from Grafana. [^&"\\\s] also stops at the backslash of &,
-          # Go's JSON escape for "&".
+          # Blanks credentials in URL query strings before they reach Loki (also JSON-escaped ones).
           pipelineStages:
             - cri: {}
             - replace:

@@ -5,18 +5,13 @@ metadata:
   namespace: monitoring
 data:
   values.yaml: |
-    # Loki 3 as a single binary, replacing loki-stack (Loki 2.9.3, chart
-    # deprecated). Pod logs come from alloy-logs and the Omada syslog from
-    # alloy. Since the cutover (2026-11-28) it is the loki-home datasource
-    # and the only Loki written to; the old one stays queryable as
-    # loki-legacy until its 30 days of history age out.
+    # Single-binary Loki 3: pod logs from alloy-logs, Omada syslog from alloy.
     deploymentMode: SingleBinary
 
     loki:
       auth_enabled: false
 
-      # The chart pins an older 3.6 patch here; null falls back to the
-      # chart's appVersion, so a chart bump from Renovate also moves Loki.
+      # null follows the chart's appVersion, so chart bumps also move Loki.
       image:
         tag: null
 
@@ -26,8 +21,7 @@ data:
       storage:
         type: filesystem
 
-      # TSDB index on the local filesystem. A fresh store, so the schema
-      # starts before the first write.
+      # The schema must start before the first write.
       schemaConfig:
         configs:
           - from: "2026-11-01"
@@ -51,8 +45,7 @@ data:
         retention_enabled: true
         delete_request_store: filesystem
 
-      # No memcached here (chunksCache and resultsCache are off below), so
-      # repeated dashboard queries use an in-process results cache.
+      # No memcached: an in-process results cache instead.
       query_range:
         cache_results: true
         results_cache:
@@ -61,26 +54,21 @@ data:
               enabled: true
               max_size_mb: 100
 
-      # No anonymous usage reports to Grafana Labs.
       analytics:
         reporting_enabled: false
 
     singleBinary:
       replicas: 1
-      # Longhorn volumes can only attach on synergia-05 (the Longhorn data
-      # disk and engine live there), like OpenClaw's and Jellyfin's.
+      # Longhorn volumes only attach on synergia-05.
       nodeSelector:
         type: wk-amd
       persistence:
         enabled: true
         storageClass: longhorn
         size: 10Gi
-        # Keep the logs if the release or the StatefulSet goes away.
         whenDeleted: Retain
         whenScaled: Retain
         enableStatefulSetAutoDeletePVC: false
-      # Roughly 250 MB of raw logs a day (2026-11-28); Loki 2.9 needed far
-      # more only because of boltdb-shipper on NFS.
       resources:
         requests:
           cpu: 100m
@@ -96,8 +84,7 @@ data:
     backend:
       replicas: 0
 
-    # Alloy pushes straight to the Loki service; no nginx gateway, caches,
-    # canary, chart test pod or MinIO.
+    # Alloy pushes straight to Loki: no gateway, caches, canary, test pod or MinIO.
     gateway:
       enabled: false
     chunksCache:
@@ -111,11 +98,7 @@ data:
     minio:
       enabled: false
 
-    # The rules sidecar loads alerting rules from labelled ConfigMaps, and
-    # its ClusterRole reads every ConfigMap and Secret in the cluster. Log
-    # alerts are not used here (alerts come from Prometheus). Without the
-    # sidecar, Loki needs no Kubernetes API access at all: namespaced RBAC
-    # with the sidecar off renders neither a Role nor a ClusterRole.
+    # No rules sidecar: alerts come from Prometheus, and its ClusterRole reads every Secret.
     sidecar:
       rules:
         enabled: false
