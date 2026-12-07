@@ -44,14 +44,47 @@ data:
         accessMode: "ReadWriteOnce"
         size: "1Gi"
         mountPath: "/appdata/db"
+      # The chart has no PVC mode, and certificates added in the UI are lost on restart.
       homarrTrustedCerts:
         enabled: true
-        type: pvc
-        name: "homarr-trusted-certificates"
-        storageClassName: "nfs-client"
-        accessMode: "ReadWriteOnce"
-        size: "50Mi"
+        type: configmap
         mountPath: "/appdata/trusted-certificates"
+        certificates:
+          pve-root-ca.crt: |
+            -----BEGIN CERTIFICATE-----
+            MIIF3TCCA8WgAwIBAgIUDS0NN4aVcqCM3cJmdzXncB18gu8wDQYJKoZIhvcNAQEL
+            BQAwdjEkMCIGA1UEAwwbUHJveG1veCBWaXJ0dWFsIEVudmlyb25tZW50MS0wKwYD
+            VQQLDCRiZjMwZjJlNS04MTA0LTQ0NTEtODZmZC0yOWQ1MTc5YjIzNDExHzAdBgNV
+            BAoMFlBWRSBDbHVzdGVyIE1hbmFnZXIgQ0EwHhcNMjYxMDExMjM1MDUxWhcNMzYx
+            MDA4MjM1MDUxWjB2MSQwIgYDVQQDDBtQcm94bW94IFZpcnR1YWwgRW52aXJvbm1l
+            bnQxLTArBgNVBAsMJGJmMzBmMmU1LTgxMDQtNDQ1MS04NmZkLTI5ZDUxNzliMjM0
+            MTEfMB0GA1UECgwWUFZFIENsdXN0ZXIgTWFuYWdlciBDQTCCAiIwDQYJKoZIhvcN
+            AQEBBQADggIPADCCAgoCggIBAIi+E4Zkhjd+0nzIPzWrkxWayRiZodDVpkl15WPP
+            ezVOeGUFYizOuxDVS436kCPm0/aSHU12WwilkMQkgHWS+yNReoww5/H+Jc++rB56
+            Dt3HSXpICUamH55N8A6x0d4mlYCZFChd1tM7IypJcR9+UxqCko3NOXV2U3gdTS+C
+            p7ryGvPmlR3lEI2uMsNHydTRw0Gg7gqfZktYIeq8wcFyq/A26pENFWcALTFFfM7f
+            XsTmK0LKgbhwz1okbasjah1b8Yyr2yB+Wn/OYBuQOLvS0up8DN+PojzYQlDWmBgw
+            IOBJoPw/I6hMU/cEybkn4Rgh5QWD2/yUWGY74GfQ9OFV8g0qkD6kmIM7WiePsrW7
+            rkcgikmOhmAK87Z7gbSxTa4klNAWM8x6nhDSuNu+OwAovOX4NaCvKi3l872xfK9k
+            HksTdGWLCoqJOnmh4wW2Om6NDapAuS99/nsT20ofnAhQfw+8eU3eyJRMJXLzfT96
+            CfdV4Fo9eGSRfuLf8HUlCovIuQ+10XIS0uZshAfzFSDDWr8TbneHuxNGNKXu4fbO
+            n4Pc64MnzW7KkoZ4vV0ajfyVNMXjVMVSzeSegqZxM8D8qbhtaH7DiMMvEaJ+hCGW
+            IUdmELoVOUoITr0U35qi3nyPBV2axCTlafpkTbRn8ZfI775MLy8+AeNq+u0DJCrm
+            8FUpAgMBAAGjYzBhMB0GA1UdDgQWBBQ3Dyxu+lQoL3CNSHcxU36Eid2mKDAfBgNV
+            HSMEGDAWgBQ3Dyxu+lQoL3CNSHcxU36Eid2mKDAPBgNVHRMBAf8EBTADAQH/MA4G
+            A1UdDwEB/wQEAwIBBjANBgkqhkiG9w0BAQsFAAOCAgEAKzDoaBuxl1lD5+BReoYu
+            diI5RzpOMIF3Irq34fLzb7gOiHU1XBvC95UvaNiu/vM2EvdcTH24fZO5M09mI57L
+            mLlC5c01tp/vewo5jkkU1fxB2QigF3gPWrOXtcbeHcRmVhaQoBWOjBIlln/TJFtW
+            +dbPjpaK+DXHW8dNfdPLVzBLC6fPWKnRxZeOMDB75KGz8jArh3CAgGDBikp2F2PP
+            vTBvQELckiEYBWNPhAsyvBYRe2+xlxdf++POQnsdjxb5zDhhXgl4VUGV9mZCVAY1
+            jn615vvu9eNI+BL2Zk2raCcicQYIONPEbrVglKS7tJp41KISzTcXVLoCXMsqzt/A
+            xDcXHERKIYKyMWO2jf4HG8YZo/m1wpWxbY3kNUdY6znjg1P6uJSTtZD+87cw14Ct
+            lbBxwPM+umPTHn4viL+g9wlfYst1UvHEjK/j1VEP1nN5qoQ7o5Nv0Kr6z+VQDCRN
+            19jgfRnl4lQszoAyfvbYt/vDNLwgRuGT3aA0chUUFZ5GbdcBkOUJFAEurW/4RQ2R
+            2CD5onQk+w+REZUPomcU5d9AgdMJLIR4Mn5/KaDzRHFwsMgOlEaw2JWUrlshUNnW
+            HSxugSC7FkwbaQDYqbrheLq4aW0dT7zjWuQFUqb5VRow++A6xFgx/aVBXeKDjD/e
+            dWnNsoGR7sKGv769PQTMboc=
+            -----END CERTIFICATE-----
 
     # Spelled out so the Secret shows up in searches; rotating its key breaks every saved integration.
     envSecrets:
