@@ -1591,6 +1591,847 @@ data:
               ]
             }
 
+        # Proxmox host: node-exporter from apt, SMART from its smartmon textfile. Colours follow smartd and the pve-node alerts.
+        pve-node-01:
+          datasource: Prometheus
+          json: |-
+            {
+              "title": "pve-node-01",
+              "uid": "pve-node-01",
+              "tags": ["proxmox", "pve-node-01", "smart", "zfs"],
+              "timezone": "browser",
+              "schemaVersion": 39,
+              "version": 1,
+              "editable": true,
+              "refresh": "1m",
+              "time": {"from": "now-24h", "to": "now"},
+              "panels": [
+                {
+                  "id": 1,
+                  "title": "Pools",
+                  "type": "stat",
+                  "datasource": "Prometheus",
+                  "gridPos": {"x": 0, "y": 0, "w": 6, "h": 4},
+                  "targets": [
+                    {
+                      "expr": "node_zfs_zpool_state{job=\"pve-node-01\", state=\"online\"}",
+                      "legendFormat": "{{zpool}}",
+                      "refId": "A",
+                      "instant": true,
+                      "range": false
+                    }
+                  ],
+                  "options": {
+                    "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false},
+                    "colorMode": "background",
+                    "graphMode": "none",
+                    "textMode": "value_and_name"
+                  },
+                  "fieldConfig": {
+                    "defaults": {
+                      "unit": "none",
+                      "thresholds": {"mode": "absolute", "steps": [{"value": null, "color": "red"}, {"value": 1, "color": "green"}]},
+                      "mappings": [
+                        {
+                          "type": "value",
+                          "options": {
+                            "1": {"text": "ONLINE", "color": "green", "index": 0},
+                            "0": {"text": "NOT ONLINE", "color": "red", "index": 1}
+                          }
+                        }
+                      ]
+                    },
+                    "overrides": []
+                  },
+                  "description": "ONLINE or not. ZpoolNotOnline fires after 5 minutes in any other state."
+                },
+                {
+                  "id": 2,
+                  "title": "SMART",
+                  "type": "stat",
+                  "datasource": "Prometheus",
+                  "gridPos": {"x": 6, "y": 0, "w": 4, "h": 4},
+                  "targets": [
+                    {
+                      "expr": "min(smartmon_device_smart_healthy{job=\"pve-node-01\"})",
+                      "legendFormat": "",
+                      "refId": "A",
+                      "instant": true,
+                      "range": false
+                    }
+                  ],
+                  "options": {
+                    "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false},
+                    "colorMode": "background",
+                    "graphMode": "none",
+                    "textMode": "value"
+                  },
+                  "fieldConfig": {
+                    "defaults": {
+                      "unit": "none",
+                      "thresholds": {"mode": "absolute", "steps": [{"value": null, "color": "red"}, {"value": 1, "color": "green"}]},
+                      "mappings": [
+                        {
+                          "type": "value",
+                          "options": {
+                            "1": {"text": "All healthy", "color": "green", "index": 0},
+                            "0": {"text": "FAILING", "color": "red", "index": 1}
+                          }
+                        }
+                      ]
+                    },
+                    "overrides": []
+                  },
+                  "description": "Self-assessment of every disk. Refreshed every 15 minutes."
+                },
+                {
+                  "id": 3,
+                  "title": "Hottest disk",
+                  "type": "stat",
+                  "datasource": "Prometheus",
+                  "gridPos": {"x": 10, "y": 0, "w": 4, "h": 4},
+                  "targets": [
+                    {
+                      "expr": "max(smartmon_temperature_celsius_raw_value{job=\"pve-node-01\"})",
+                      "legendFormat": "",
+                      "refId": "A",
+                      "instant": true,
+                      "range": false
+                    }
+                  ],
+                  "options": {
+                    "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false},
+                    "colorMode": "background",
+                    "graphMode": "none",
+                    "textMode": "value"
+                  },
+                  "fieldConfig": {
+                    "defaults": {
+                      "unit": "celsius",
+                      "decimals": 0,
+                      "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                          {"value": null, "color": "green"},
+                          {"value": 45, "color": "yellow"},
+                          {"value": 50, "color": "red"}
+                        ]
+                      }
+                    },
+                    "overrides": []
+                  },
+                  "description": "Keep the disks below 45 °C. smartd on the host sends a Telegram alert above 50 °C."
+                },
+                {
+                  "id": 4,
+                  "title": "Uptime",
+                  "type": "stat",
+                  "datasource": "Prometheus",
+                  "gridPos": {"x": 14, "y": 0, "w": 3, "h": 4},
+                  "targets": [
+                    {
+                      "expr": "time() - node_boot_time_seconds{job=\"pve-node-01\"}",
+                      "legendFormat": "",
+                      "refId": "A",
+                      "instant": true,
+                      "range": false
+                    }
+                  ],
+                  "options": {
+                    "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false},
+                    "colorMode": "background",
+                    "graphMode": "none",
+                    "textMode": "value"
+                  },
+                  "fieldConfig": {
+                    "defaults": {
+                      "unit": "dtdurations",
+                      "decimals": 0,
+                      "thresholds": {"mode": "absolute", "steps": [{"value": null, "color": "blue"}]}
+                    },
+                    "overrides": []
+                  }
+                },
+                {
+                  "id": 5,
+                  "title": "Updates",
+                  "type": "stat",
+                  "datasource": "Prometheus",
+                  "gridPos": {"x": 17, "y": 0, "w": 3, "h": 4},
+                  "targets": [
+                    {
+                      "expr": "sum(apt_upgrades_pending{job=\"pve-node-01\"})",
+                      "legendFormat": "all",
+                      "refId": "A",
+                      "instant": true,
+                      "range": false
+                    },
+                    {
+                      "expr": "sum(apt_upgrades_pending{job=\"pve-node-01\", origin=~\".*security.*\"}) or vector(0)",
+                      "legendFormat": "security",
+                      "refId": "B",
+                      "instant": true,
+                      "range": false
+                    }
+                  ],
+                  "options": {
+                    "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false},
+                    "colorMode": "background",
+                    "graphMode": "none",
+                    "textMode": "value_and_name"
+                  },
+                  "fieldConfig": {
+                    "defaults": {
+                      "unit": "none",
+                      "thresholds": {
+                        "mode": "absolute",
+                        "steps": [{"value": null, "color": "green"}, {"value": 1, "color": "yellow"}]
+                      }
+                    },
+                    "overrides": []
+                  },
+                  "description": "Pending apt upgrades, refreshed every 15 minutes. security = from the Debian security repo."
+                },
+                {
+                  "id": 6,
+                  "title": "Reboot needed",
+                  "type": "stat",
+                  "datasource": "Prometheus",
+                  "gridPos": {"x": 20, "y": 0, "w": 4, "h": 4},
+                  "targets": [
+                    {
+                      "expr": "node_reboot_required{job=\"pve-node-01\"}",
+                      "legendFormat": "",
+                      "refId": "A",
+                      "instant": true,
+                      "range": false
+                    }
+                  ],
+                  "options": {
+                    "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false},
+                    "colorMode": "background",
+                    "graphMode": "none",
+                    "textMode": "value"
+                  },
+                  "fieldConfig": {
+                    "defaults": {
+                      "unit": "none",
+                      "thresholds": {
+                        "mode": "absolute",
+                        "steps": [{"value": null, "color": "green"}, {"value": 1, "color": "yellow"}]
+                      },
+                      "mappings": [
+                        {
+                          "type": "value",
+                          "options": {
+                            "0": {"text": "No", "color": "green", "index": 0},
+                            "1": {"text": "Yes", "color": "yellow", "index": 1}
+                          }
+                        }
+                      ]
+                    },
+                    "overrides": []
+                  },
+                  "description": "An installed update (usually the kernel) waits for a reboot. Rebooting the host cuts NFS for the whole cluster: plan a window."
+                },
+                {
+                  "id": 100,
+                  "type": "row",
+                  "title": "Disks",
+                  "collapsed": false,
+                  "gridPos": {"x": 0, "y": 4, "w": 24, "h": 1},
+                  "panels": []
+                },
+                {
+                  "id": 7,
+                  "title": "Disk temperature",
+                  "type": "timeseries",
+                  "datasource": "Prometheus",
+                  "gridPos": {"x": 0, "y": 5, "w": 16, "h": 9},
+                  "targets": [
+                    {
+                      "expr": "smartmon_temperature_celsius_raw_value{job=\"pve-node-01\"} * on(disk) group_left(device_model) smartmon_device_info{job=\"pve-node-01\"}",
+                      "legendFormat": "{{disk}} {{device_model}}",
+                      "refId": "A"
+                    }
+                  ],
+                  "fieldConfig": {
+                    "defaults": {
+                      "unit": "celsius",
+                      "custom": {"thresholdsStyle": {"mode": "line+area"}},
+                      "decimals": 0,
+                      "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                          {"value": null, "color": "transparent"},
+                          {"value": 45, "color": "yellow"},
+                          {"value": 50, "color": "red"}
+                        ]
+                      }
+                    },
+                    "overrides": []
+                  },
+                  "options": {
+                    "legend": {"displayMode": "table", "placement": "right", "calcs": ["lastNotNull", "min", "max"]},
+                    "tooltip": {"mode": "multi", "sort": "desc"}
+                  },
+                  "description": "From SMART, every 15 minutes. Keep below 45 °C (yellow); smartd alerts above 50 °C (red). Long self-tests (Saturdays 03:00) and the monthly scrub warm the HDDs up."
+                },
+                {
+                  "id": 8,
+                  "title": "Disk temperature now",
+                  "type": "bargauge",
+                  "datasource": "Prometheus",
+                  "gridPos": {"x": 16, "y": 5, "w": 8, "h": 9},
+                  "targets": [
+                    {
+                      "expr": "smartmon_temperature_celsius_raw_value{job=\"pve-node-01\"} * on(disk) group_left(device_model) smartmon_device_info{job=\"pve-node-01\"}",
+                      "legendFormat": "{{disk}} {{device_model}}",
+                      "refId": "A",
+                      "instant": true,
+                      "range": false
+                    }
+                  ],
+                  "options": {
+                    "orientation": "horizontal",
+                    "displayMode": "gradient",
+                    "showUnfilled": true,
+                    "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}
+                  },
+                  "fieldConfig": {
+                    "defaults": {
+                      "unit": "celsius",
+                      "decimals": 0,
+                      "min": 20,
+                      "max": 60,
+                      "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                          {"value": null, "color": "green"},
+                          {"value": 45, "color": "yellow"},
+                          {"value": 50, "color": "red"}
+                        ]
+                      }
+                    },
+                    "overrides": []
+                  }
+                },
+                {
+                  "id": 9,
+                  "title": "SMART",
+                  "type": "table",
+                  "datasource": "Prometheus",
+                  "description": "Raw SMART values, refreshed every 15 minutes. Counters 5, 197 and 198 should stay at 0; DiskSmartErrorsIncreased fires if any grows within a day. CRC (199) growing usually means the SATA cable. The SSD does not report the HDD counters. sdX names can change after a reboot: the model identifies the disk.",
+                  "gridPos": {"x": 0, "y": 14, "w": 24, "h": 6},
+                  "targets": [
+                    {
+                      "expr": "max by (disk, device_model) (smartmon_device_info{job=\"pve-node-01\"})",
+                      "legendFormat": "",
+                      "refId": "A",
+                      "instant": true,
+                      "range": false,
+                      "format": "table"
+                    },
+                    {
+                      "expr": "max by (disk) (smartmon_temperature_celsius_raw_value{job=\"pve-node-01\"})",
+                      "legendFormat": "",
+                      "refId": "B",
+                      "instant": true,
+                      "range": false,
+                      "format": "table"
+                    },
+                    {
+                      "expr": "max by (disk) (smartmon_power_on_hours_raw_value{job=\"pve-node-01\"})",
+                      "legendFormat": "",
+                      "refId": "C",
+                      "instant": true,
+                      "range": false,
+                      "format": "table"
+                    },
+                    {
+                      "expr": "max by (disk) (smartmon_reallocated_sector_ct_raw_value{job=\"pve-node-01\"})",
+                      "legendFormat": "",
+                      "refId": "D",
+                      "instant": true,
+                      "range": false,
+                      "format": "table"
+                    },
+                    {
+                      "expr": "max by (disk) (smartmon_current_pending_sector_raw_value{job=\"pve-node-01\"})",
+                      "legendFormat": "",
+                      "refId": "E",
+                      "instant": true,
+                      "range": false,
+                      "format": "table"
+                    },
+                    {
+                      "expr": "max by (disk) (smartmon_offline_uncorrectable_raw_value{job=\"pve-node-01\"})",
+                      "legendFormat": "",
+                      "refId": "F",
+                      "instant": true,
+                      "range": false,
+                      "format": "table"
+                    },
+                    {
+                      "expr": "max by (disk) (smartmon_udma_crc_error_count_raw_value{job=\"pve-node-01\"})",
+                      "legendFormat": "",
+                      "refId": "G",
+                      "instant": true,
+                      "range": false,
+                      "format": "table"
+                    },
+                    {
+                      "expr": "max by (disk) (smartmon_device_smart_healthy{job=\"pve-node-01\"})",
+                      "legendFormat": "",
+                      "refId": "H",
+                      "instant": true,
+                      "range": false,
+                      "format": "table"
+                    }
+                  ],
+                  "transformations": [
+                    {"id": "merge", "options": {}},
+                    {
+                      "id": "organize",
+                      "options": {
+                        "excludeByName": {"Time": true, "Value #A": true},
+                        "indexByName": {
+                          "disk": 0,
+                          "device_model": 1,
+                          "Value #B": 2,
+                          "Value #C": 3,
+                          "Value #D": 4,
+                          "Value #E": 5,
+                          "Value #F": 6,
+                          "Value #G": 7,
+                          "Value #H": 8
+                        },
+                        "renameByName": {
+                          "disk": "Disk",
+                          "device_model": "Model",
+                          "Value #B": "°C",
+                          "Value #C": "Power-on hours",
+                          "Value #D": "Reallocated (5)",
+                          "Value #E": "Pending (197)",
+                          "Value #F": "Uncorrectable (198)",
+                          "Value #G": "CRC (199)",
+                          "Value #H": "SMART"
+                        }
+                      }
+                    },
+                    {"id": "sortBy", "options": {"sort": [{"field": "Disk"}]}}
+                  ],
+                  "fieldConfig": {
+                    "defaults": {"custom": {"align": "auto", "cellOptions": {"type": "auto"}}, "decimals": 0},
+                    "overrides": [
+                      {
+                        "matcher": {"id": "byName", "options": "°C"},
+                        "properties": [
+                          {"id": "unit", "value": "celsius"},
+                          {
+                            "id": "thresholds",
+                            "value": {
+                              "mode": "absolute",
+                              "steps": [
+                                {"value": null, "color": "green"},
+                                {"value": 45, "color": "yellow"},
+                                {"value": 50, "color": "red"}
+                              ]
+                            }
+                          },
+                          {"id": "custom.cellOptions", "value": {"type": "color-background"}}
+                        ]
+                      },
+                      {
+                        "matcher": {"id": "byName", "options": "Reallocated (5)"},
+                        "properties": [
+                          {
+                            "id": "thresholds",
+                            "value": {
+                              "mode": "absolute",
+                              "steps": [{"value": null, "color": "green"}, {"value": 1, "color": "red"}]
+                            }
+                          },
+                          {"id": "custom.cellOptions", "value": {"type": "color-text"}}
+                        ]
+                      },
+                      {
+                        "matcher": {"id": "byName", "options": "Pending (197)"},
+                        "properties": [
+                          {
+                            "id": "thresholds",
+                            "value": {
+                              "mode": "absolute",
+                              "steps": [{"value": null, "color": "green"}, {"value": 1, "color": "red"}]
+                            }
+                          },
+                          {"id": "custom.cellOptions", "value": {"type": "color-text"}}
+                        ]
+                      },
+                      {
+                        "matcher": {"id": "byName", "options": "Uncorrectable (198)"},
+                        "properties": [
+                          {
+                            "id": "thresholds",
+                            "value": {
+                              "mode": "absolute",
+                              "steps": [{"value": null, "color": "green"}, {"value": 1, "color": "red"}]
+                            }
+                          },
+                          {"id": "custom.cellOptions", "value": {"type": "color-text"}}
+                        ]
+                      },
+                      {
+                        "matcher": {"id": "byName", "options": "CRC (199)"},
+                        "properties": [
+                          {
+                            "id": "thresholds",
+                            "value": {
+                              "mode": "absolute",
+                              "steps": [{"value": null, "color": "green"}, {"value": 1, "color": "red"}]
+                            }
+                          },
+                          {"id": "custom.cellOptions", "value": {"type": "color-text"}}
+                        ]
+                      },
+                      {
+                        "matcher": {"id": "byName", "options": "SMART"},
+                        "properties": [
+                          {
+                            "id": "mappings",
+                            "value": [
+                              {
+                                "type": "value",
+                                "options": {
+                                  "1": {"text": "OK", "color": "green", "index": 0},
+                                  "0": {"text": "FAILING", "color": "red", "index": 1}
+                                }
+                              }
+                            ]
+                          },
+                          {"id": "custom.cellOptions", "value": {"type": "color-background"}}
+                        ]
+                      }
+                    ]
+                  },
+                  "options": {"showHeader": true, "cellHeight": "sm"}
+                },
+                {
+                  "id": 10,
+                  "title": "Disk busy",
+                  "type": "timeseries",
+                  "datasource": "Prometheus",
+                  "gridPos": {"x": 0, "y": 20, "w": 12, "h": 8},
+                  "targets": [
+                    {
+                      "expr": "rate(node_disk_io_time_seconds_total{job=\"pve-node-01\", device=~\"sd[a-z]\"}[$__rate_interval])",
+                      "legendFormat": "{{device}}",
+                      "refId": "A"
+                    }
+                  ],
+                  "fieldConfig": {
+                    "defaults": {"unit": "percentunit", "custom": {}, "decimals": 0, "min": 0, "max": 1},
+                    "overrides": []
+                  },
+                  "options": {
+                    "legend": {"displayMode": "table", "placement": "right", "calcs": ["lastNotNull", "max"]},
+                    "tooltip": {"mode": "multi", "sort": "desc"}
+                  },
+                  "description": "Share of time each disk had I/O in flight. The three tank HDDs move together; a scrub or resilver keeps them near 100%."
+                },
+                {
+                  "id": 11,
+                  "title": "Disk throughput",
+                  "type": "timeseries",
+                  "datasource": "Prometheus",
+                  "gridPos": {"x": 12, "y": 20, "w": 12, "h": 8},
+                  "targets": [
+                    {
+                      "expr": "rate(node_disk_read_bytes_total{job=\"pve-node-01\", device=~\"sd[a-z]\"}[$__rate_interval])",
+                      "legendFormat": "{{device}} read",
+                      "refId": "A"
+                    },
+                    {
+                      "expr": "rate(node_disk_written_bytes_total{job=\"pve-node-01\", device=~\"sd[a-z]\"}[$__rate_interval])",
+                      "legendFormat": "{{device}} write",
+                      "refId": "B"
+                    }
+                  ],
+                  "fieldConfig": {"defaults": {"unit": "Bps", "custom": {}}, "overrides": []},
+                  "options": {
+                    "legend": {"displayMode": "table", "placement": "right", "calcs": ["lastNotNull", "max"]},
+                    "tooltip": {"mode": "multi", "sort": "desc"}
+                  }
+                },
+                {
+                  "id": 101,
+                  "type": "row",
+                  "title": "ZFS",
+                  "collapsed": false,
+                  "gridPos": {"x": 0, "y": 28, "w": 24, "h": 1},
+                  "panels": []
+                },
+                {
+                  "id": 12,
+                  "title": "Free space",
+                  "type": "timeseries",
+                  "datasource": "Prometheus",
+                  "gridPos": {"x": 0, "y": 29, "w": 8, "h": 8},
+                  "targets": [
+                    {
+                      "expr": "node_filesystem_avail_bytes{job=\"pve-node-01\", fstype=\"zfs\", device=~\"tank|rpool\"}",
+                      "legendFormat": "{{device}}",
+                      "refId": "A"
+                    }
+                  ],
+                  "fieldConfig": {"defaults": {"unit": "bytes", "custom": {}, "decimals": 1}, "overrides": []},
+                  "options": {
+                    "legend": {"displayMode": "table", "placement": "right", "calcs": ["lastNotNull", "min"]},
+                    "tooltip": {"mode": "multi", "sort": "desc"}
+                  },
+                  "description": "Free space of each pool after RAIDZ parity. The host's daily cron sends a Telegram alert above 80% used."
+                },
+                {
+                  "id": 13,
+                  "title": "Data per dataset",
+                  "type": "bargauge",
+                  "datasource": "Prometheus",
+                  "description": "Data each dataset references, without snapshots or child datasets. Smaller than 1 GB is hidden.",
+                  "gridPos": {"x": 8, "y": 29, "w": 8, "h": 8},
+                  "targets": [
+                    {
+                      "expr": "(node_filesystem_size_bytes{job=\"pve-node-01\", fstype=\"zfs\"} - node_filesystem_avail_bytes{job=\"pve-node-01\", fstype=\"zfs\"}) > 1e9",
+                      "legendFormat": "{{device}}",
+                      "refId": "A",
+                      "instant": true,
+                      "range": false
+                    }
+                  ],
+                  "options": {
+                    "orientation": "horizontal",
+                    "displayMode": "basic",
+                    "showUnfilled": true,
+                    "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}
+                  },
+                  "fieldConfig": {
+                    "defaults": {"unit": "bytes", "decimals": 1, "color": {"mode": "fixed", "fixedColor": "blue"}},
+                    "overrides": []
+                  }
+                },
+                {
+                  "id": 14,
+                  "title": "ARC",
+                  "type": "timeseries",
+                  "datasource": "Prometheus",
+                  "gridPos": {"x": 16, "y": 29, "w": 8, "h": 8},
+                  "targets": [
+                    {"expr": "node_zfs_arc_size{job=\"pve-node-01\"}", "legendFormat": "size", "refId": "A"},
+                    {"expr": "node_zfs_arc_c_max{job=\"pve-node-01\"}", "legendFormat": "max", "refId": "B"},
+                    {
+                      "expr": "rate(node_zfs_arc_hits{job=\"pve-node-01\"}[$__rate_interval]) / (rate(node_zfs_arc_hits{job=\"pve-node-01\"}[$__rate_interval]) + rate(node_zfs_arc_misses{job=\"pve-node-01\"}[$__rate_interval]))",
+                      "legendFormat": "hit ratio",
+                      "refId": "C"
+                    }
+                  ],
+                  "fieldConfig": {
+                    "defaults": {"unit": "bytes", "custom": {}, "decimals": 1},
+                    "overrides": [
+                      {
+                        "matcher": {"id": "byName", "options": "hit ratio"},
+                        "properties": [
+                          {"id": "unit", "value": "percentunit"},
+                          {"id": "custom.axisPlacement", "value": "right"},
+                          {"id": "decimals", "value": 1}
+                        ]
+                      },
+                      {
+                        "matcher": {"id": "byName", "options": "max"},
+                        "properties": [{"id": "custom.lineStyle", "value": {"fill": "dash", "dash": [10, 10]}}]
+                      }
+                    ]
+                  },
+                  "options": {
+                    "legend": {"displayMode": "table", "placement": "right", "calcs": ["lastNotNull"]},
+                    "tooltip": {"mode": "multi", "sort": "desc"}
+                  },
+                  "description": "ZFS read cache in RAM, capped at 2 GiB since 2026-11-07. The hit ratio (right axis) is the share of reads served from it."
+                },
+                {
+                  "id": 102,
+                  "type": "row",
+                  "title": "Host",
+                  "collapsed": false,
+                  "gridPos": {"x": 0, "y": 37, "w": 24, "h": 1},
+                  "panels": []
+                },
+                {
+                  "id": 15,
+                  "title": "CPU",
+                  "type": "timeseries",
+                  "datasource": "Prometheus",
+                  "gridPos": {"x": 0, "y": 38, "w": 8, "h": 8},
+                  "targets": [
+                    {
+                      "expr": "1 - avg(rate(node_cpu_seconds_total{job=\"pve-node-01\", mode=\"idle\"}[$__rate_interval]))",
+                      "legendFormat": "busy",
+                      "refId": "A"
+                    },
+                    {
+                      "expr": "avg(rate(node_cpu_seconds_total{job=\"pve-node-01\", mode=\"iowait\"}[$__rate_interval]))",
+                      "legendFormat": "iowait",
+                      "refId": "B"
+                    }
+                  ],
+                  "fieldConfig": {
+                    "defaults": {"unit": "percentunit", "custom": {}, "decimals": 0, "min": 0, "max": 1},
+                    "overrides": []
+                  },
+                  "options": {
+                    "legend": {"displayMode": "table", "placement": "right", "calcs": ["lastNotNull", "max"]},
+                    "tooltip": {"mode": "multi", "sort": "desc"}
+                  },
+                  "description": "iowait is time the CPU waited on disks: it rises with scrubs, backups and heavy NFS traffic."
+                },
+                {
+                  "id": 16,
+                  "title": "Memory",
+                  "type": "timeseries",
+                  "datasource": "Prometheus",
+                  "gridPos": {"x": 8, "y": 38, "w": 8, "h": 8},
+                  "targets": [
+                    {
+                      "expr": "node_memory_MemTotal_bytes{job=\"pve-node-01\"} - node_memory_MemAvailable_bytes{job=\"pve-node-01\"} - node_zfs_arc_size{job=\"pve-node-01\"}",
+                      "legendFormat": "processes",
+                      "refId": "A"
+                    },
+                    {"expr": "node_zfs_arc_size{job=\"pve-node-01\"}", "legendFormat": "ZFS ARC", "refId": "B"},
+                    {"expr": "node_memory_MemAvailable_bytes{job=\"pve-node-01\"}", "legendFormat": "available", "refId": "C"},
+                    {
+                      "expr": "node_memory_SwapTotal_bytes{job=\"pve-node-01\"} - node_memory_SwapFree_bytes{job=\"pve-node-01\"}",
+                      "legendFormat": "swap used",
+                      "refId": "D"
+                    }
+                  ],
+                  "fieldConfig": {
+                    "defaults": {"unit": "bytes", "custom": {"stacking": {"mode": "normal"}, "fillOpacity": 40}, "decimals": 1},
+                    "overrides": [
+                      {
+                        "matcher": {"id": "byName", "options": "swap used"},
+                        "properties": [
+                          {"id": "custom.stacking", "value": {"mode": "none"}},
+                          {"id": "custom.fillOpacity", "value": 0},
+                          {"id": "custom.lineStyle", "value": {"fill": "dash", "dash": [10, 10]}},
+                          {"id": "color", "value": {"mode": "fixed", "fixedColor": "red"}}
+                        ]
+                      },
+                      {
+                        "matcher": {"id": "byName", "options": "available"},
+                        "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "green"}}]
+                      }
+                    ]
+                  },
+                  "options": {
+                    "legend": {"displayMode": "table", "placement": "right", "calcs": ["lastNotNull"]},
+                    "tooltip": {"mode": "multi", "sort": "desc"}
+                  },
+                  "description": "8 GB: processes (the LXCs, NFS, PVE) + ARC + available. On ZFS the ARC counts as used memory. On 2026-11-01 the host ran out of RAM for ~3 minutes."
+                },
+                {
+                  "id": 17,
+                  "title": "Board temperatures",
+                  "type": "timeseries",
+                  "datasource": "Prometheus",
+                  "gridPos": {"x": 16, "y": 38, "w": 8, "h": 8},
+                  "targets": [
+                    {
+                      "expr": "node_hwmon_temp_celsius{job=\"pve-node-01\", chip=~\".*coretemp.*\"} * on(chip, sensor) group_left(label) node_hwmon_sensor_label{job=\"pve-node-01\"}",
+                      "legendFormat": "CPU {{label}}",
+                      "refId": "A"
+                    },
+                    {
+                      "expr": "max(node_hwmon_temp_celsius{job=\"pve-node-01\"} * on(chip) group_left(chip_name) node_hwmon_chip_names{job=\"pve-node-01\", chip_name=~\"pch_.*\"})",
+                      "legendFormat": "chipset",
+                      "refId": "B"
+                    },
+                    {
+                      "expr": "node_hwmon_temp_celsius{job=\"pve-node-01\", chip=~\"wmi_bus.*\"}",
+                      "legendFormat": "board {{sensor}}",
+                      "refId": "C"
+                    }
+                  ],
+                  "fieldConfig": {"defaults": {"unit": "celsius", "custom": {}, "decimals": 0}, "overrides": []},
+                  "options": {
+                    "legend": {"displayMode": "table", "placement": "right", "calcs": ["lastNotNull", "max"]},
+                    "tooltip": {"mode": "multi", "sort": "desc"}
+                  },
+                  "description": "CPU (coretemp), chipset (PCH) and the 5 unnamed sensors the Gigabyte board exposes over WMI. There are no fan speeds: that board driver only reports temperatures."
+                },
+                {
+                  "id": 18,
+                  "title": "Network (nic0)",
+                  "type": "timeseries",
+                  "datasource": "Prometheus",
+                  "gridPos": {"x": 0, "y": 46, "w": 12, "h": 8},
+                  "targets": [
+                    {
+                      "expr": "rate(node_network_receive_bytes_total{job=\"pve-node-01\", device=\"nic0\"}[$__rate_interval]) * 8",
+                      "legendFormat": "in",
+                      "refId": "A"
+                    },
+                    {
+                      "expr": "rate(node_network_transmit_bytes_total{job=\"pve-node-01\", device=\"nic0\"}[$__rate_interval]) * 8",
+                      "legendFormat": "out",
+                      "refId": "B"
+                    }
+                  ],
+                  "fieldConfig": {"defaults": {"unit": "bps", "custom": {}}, "overrides": []},
+                  "options": {
+                    "legend": {"displayMode": "table", "placement": "right", "calcs": ["lastNotNull", "max"]},
+                    "tooltip": {"mode": "multi", "sort": "desc"}
+                  },
+                  "description": "The host's only uplink: NFS for the cluster, the LXCs and replication all share it."
+                },
+                {
+                  "id": 19,
+                  "title": "NFS server",
+                  "type": "timeseries",
+                  "datasource": "Prometheus",
+                  "gridPos": {"x": 12, "y": 46, "w": 12, "h": 8},
+                  "targets": [
+                    {
+                      "expr": "rate(node_nfsd_disk_bytes_read_total{job=\"pve-node-01\"}[$__rate_interval])",
+                      "legendFormat": "read",
+                      "refId": "A"
+                    },
+                    {
+                      "expr": "rate(node_nfsd_disk_bytes_written_total{job=\"pve-node-01\"}[$__rate_interval])",
+                      "legendFormat": "written",
+                      "refId": "B"
+                    },
+                    {
+                      "expr": "sum(rate(node_nfsd_server_rpcs_total{job=\"pve-node-01\"}[$__rate_interval]))",
+                      "legendFormat": "RPC/s",
+                      "refId": "C"
+                    }
+                  ],
+                  "fieldConfig": {
+                    "defaults": {"unit": "Bps", "custom": {}},
+                    "overrides": [
+                      {
+                        "matcher": {"id": "byName", "options": "RPC/s"},
+                        "properties": [{"id": "unit", "value": "reqps"}, {"id": "custom.axisPlacement", "value": "right"}]
+                      }
+                    ]
+                  },
+                  "options": {
+                    "legend": {"displayMode": "table", "placement": "right", "calcs": ["lastNotNull", "max"]},
+                    "tooltip": {"mode": "multi", "sort": "desc"}
+                  },
+                  "description": "nfsd serves every nfs-client PV of the cluster (Prometheus, Grafana, media...). RPC/s on the right axis."
+                }
+              ]
+            }
+
       workstations:
         freeze-forensics:
           datasource: Prometheus
