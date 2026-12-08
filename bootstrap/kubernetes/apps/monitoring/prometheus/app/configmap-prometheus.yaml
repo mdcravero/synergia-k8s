@@ -711,6 +711,14 @@ data:
                   instance: pop-os
                   node: pop-os
                   role: workstation
+          - job_name: pve-node-01
+            # node-exporter from apt; its Debian textfile collectors refresh SMART and apt every 15 min.
+            static_configs:
+              - targets: ['10.42.20.20:9100']
+                labels:
+                  instance: pve-node-01
+                  node: pve-node-01
+                  role: hypervisor
 
       recording_rules.yml:
         groups: []
@@ -1160,6 +1168,62 @@ data:
                 annotations:
                   summary: "{{ $value | humanizePercentage }} of pop-os scrapes needed TCP retransmits in the last 30 min: packets are being lost on the way to it"
                   description: "Usually the Wi-Fi path: the AP, its cable or switch port 8. Measure with the vault runbook Medir micro cortes de red (pings from pop-os plus the wired probe from the cluster). If only what sits behind the AP loses packets, start with the AP cable: on 2026-12-01 a bad cable that had passed both cable tests caused exactly this."
+
+          # Prometheus stores its data on this host's NFS: if the host fails, its own smartd/ZED alerts are what reach Telegram.
+          - name: pve-node
+            rules:
+              - alert: PveNodeExporterDown
+                expr: |
+                  up{job="pve-node-01"} == 0
+                for: 10m
+                labels:
+                  severity: warning
+                annotations:
+                  summary: "No metrics from pve-node-01 for 10 minutes"
+                  description: "Host, ZFS and SMART data from the Proxmox host are missing. If the cluster still works (NFS is up), the exporter is the problem: systemctl status prometheus-node-exporter on the host. smartd and ZED keep alerting on their own."
+              # node-exporter keeps serving the last file if the timer stops.
+              - alert: PveSmartDataStale
+                expr: |
+                  time() - node_textfile_mtime_seconds{job="pve-node-01", file="/var/lib/prometheus/node-exporter/smartmon.prom"} > 3600
+                  or (absent(node_textfile_mtime_seconds{job="pve-node-01", file="/var/lib/prometheus/node-exporter/smartmon.prom"}) and on() up{job="pve-node-01"} == 1)
+                for: 15m
+                labels:
+                  severity: warning
+                annotations:
+                  summary: "SMART data from pve-node-01 is over an hour old"
+                  description: "The prometheus-node-exporter-smartmon timer should refresh it every 15 minutes. Until it does, the disk temperatures and the SMART alerts are frozen. On the host: systemctl status prometheus-node-exporter-smartmon.timer prometheus-node-exporter-smartmon.service."
+              # ZED only mails on state changes: a disk already missing at boot left tank DEGRADED for 6 days in 2026-11.
+              - alert: ZpoolNotOnline
+                expr: |
+                  node_zfs_zpool_state{job="pve-node-01", state!="online"} == 1
+                for: 5m
+                labels:
+                  severity: critical
+                annotations:
+                  summary: "ZFS pool {{ $labels.zpool }} on pve-node-01 is {{ $labels.state }}"
+                  description: "tank is RAIDZ1: one more failed disk loses the pool and every PV of the cluster. zpool status -x on the host says which disk; follow Si falla un disco in the vault note 04 - Pool tank."
+              - alert: DiskSmartUnhealthy
+                expr: |
+                  smartmon_device_smart_healthy{job="pve-node-01"} == 0
+                for: 5m
+                labels:
+                  severity: critical
+                annotations:
+                  summary: "{{ $labels.disk }} on pve-node-01 fails its SMART self-assessment"
+                  description: "The drive predicts its own failure. If it is in tank, plan the swap to the cold spare (vault note 04 - Pool tank). sdX names can change after a reboot: match the disk by serial with smartctl -i."
+              # Compared with a day ago so old values never alert; it stays firing for that day.
+              - alert: DiskSmartErrorsIncreased
+                expr: |
+                  (smartmon_reallocated_sector_ct_raw_value{job="pve-node-01"} - smartmon_reallocated_sector_ct_raw_value{job="pve-node-01"} offset 1d) > 0
+                  or (smartmon_current_pending_sector_raw_value{job="pve-node-01"} - smartmon_current_pending_sector_raw_value{job="pve-node-01"} offset 1d) > 0
+                  or (smartmon_offline_uncorrectable_raw_value{job="pve-node-01"} - smartmon_offline_uncorrectable_raw_value{job="pve-node-01"} offset 1d) > 0
+                  or (smartmon_udma_crc_error_count_raw_value{job="pve-node-01"} - smartmon_udma_crc_error_count_raw_value{job="pve-node-01"} offset 1d) > 0
+                for: 0m
+                labels:
+                  severity: warning
+                annotations:
+                  summary: "{{ $labels.disk }} on pve-node-01: SMART attribute {{ $labels.smart_id }} grew by {{ $value }} in the last day"
+                  description: "5 = reallocated, 197 = pending, 198 = offline uncorrectable: the disk is failing, start a long self-test (smartctl -t long) and check zpool status. 199 = UDMA CRC: usually the SATA cable, not the disk (the Toshiba in 2026-10). History in the vault note 00 - Hardware y troubleshooting."
 
           - name: syslog
             rules:
