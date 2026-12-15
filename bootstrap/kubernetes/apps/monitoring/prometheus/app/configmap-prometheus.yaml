@@ -636,6 +636,23 @@ data:
                 regex: operator;9963
               - source_labels: [__meta_kubernetes_pod_node_name]
                 target_label: instance
+          # Forward metrics per upstream (AdGuard, 1.1.1.1) for the dns alerts.
+          - job_name: coredns
+            kubernetes_sd_configs:
+              - role: pod
+                namespaces:
+                  names:
+                    - kube-system
+            relabel_configs:
+              - source_labels: [__meta_kubernetes_pod_label_k8s_app, __meta_kubernetes_pod_container_port_number]
+                action: keep
+                regex: kube-dns;9153
+              - source_labels: [__meta_kubernetes_pod_name]
+                target_label: instance
+            metric_relabel_configs:
+              - source_labels: [__name__]
+                action: keep
+                regex: coredns_(proxy_request_duration_seconds_(count|sum)|proxy_healthcheck_failures_total|forward_healthcheck_broken_total|dns_requests_total|dns_responses_total|cache_(hits|misses)_total|panics_total)
           # Kubelet cAdvisor on :10250, filtered to a few container metrics; one kubelet cert is self-signed.
           - job_name: kubelet-cadvisor
             scheme: https
@@ -1156,6 +1173,40 @@ data:
                   summary: "Internet is down: the gateway reports {{ $labels.wan }} offline. This arrives once it is back; alerts from the same minutes are likely its effects"
                   description: "Telegram cannot be reached during the outage, so FIRING and RESOLVED land after it. Exact start and end: Loki {job=\"omada\", source_ip=\"10.42.20.1\"} |= \"online detection\". Usual effects: CoreDNS upstream timeouts, Flux sources not Ready, CiliumPolicyDrops from the gateway's ICMP host-unreachable replies."
 
+          - name: dns
+            rules:
+              - alert: DnsUpstreamServfail
+                expr: |
+                  (
+                    sum by (to) (rate(coredns_proxy_request_duration_seconds_count{proxy_name="forward", rcode="SERVFAIL"}[10m]))
+                    / sum by (to) (rate(coredns_proxy_request_duration_seconds_count{proxy_name="forward"}[10m]))
+                  ) > 0.2
+                  and sum by (to) (rate(coredns_proxy_request_duration_seconds_count{proxy_name="forward"}[10m])) > 0.05
+                for: 10m
+                labels:
+                  severity: warning
+                annotations:
+                  summary: "{{ $value | humanizePercentage }} of the queries CoreDNS forwards to {{ $labels.to }} get SERVFAIL"
+                  description: "10.42.20.2 is AdGuard, which passes on its upstreams' SERVFAIL; LAN clients and the Talos nodes use it too. Query each provider from pop-os (dig @9.9.9.9 google.com, then @1.1.1.1 and @8.8.8.8) and remove the failing one in AdGuard under Settings → DNS settings, bootstrap servers included. If it is 1.1.1.1, Cloudflare itself is failing."
+              - alert: DnsUpstreamUnreachable
+                expr: |
+                  sum by (to) (increase(coredns_proxy_healthcheck_failures_total{proxy_name="forward"}[5m])) > 3
+                for: 5m
+                labels:
+                  severity: warning
+                annotations:
+                  summary: "CoreDNS cannot reach the DNS upstream {{ $labels.to }}"
+                  description: "Its health checks keep failing, so CoreDNS sends every query to the other upstream. If it is 10.42.20.2, AdGuard (LXC 101 on pve-node-01) is down or not answering, and LAN clients and the Talos nodes have no DNS. If InternetDown fires too, it is the internet link."
+              - alert: CoreDNSMetricsDown
+                expr: |
+                  up{job="coredns"} == 0 or absent(up{job="coredns"})
+                for: 10m
+                labels:
+                  severity: warning
+                annotations:
+                  summary: "No metrics from CoreDNS for 10 minutes: the DNS alerts cannot fire"
+                  description: "Prometheus scrapes the CoreDNS pods on :9153. Check kubectl --context admin@synergia-k8s -n kube-system get pods -l k8s-app=kube-dns -o wide and the coredns job on Prometheus' targets page."
+
           - name: lan
             rules:
               # Canary for silent packet loss: a scrape over 0.25 s means TCP retransmitted.
@@ -1302,6 +1353,11 @@ data:
         runAsNonRoot: true
         runAsGroup: 65534
         fsGroup: 65534
+      # Added after the cluster DNS: Go tries the next nameserver on SERVFAIL, so Telegram stays reachable when AdGuard fails.
+      dnsConfig:
+        nameservers:
+          - 1.1.1.1
+          - 8.8.8.8
       extraSecretMounts:
         - name: telegram-secret
           secretName: telegram-secret
