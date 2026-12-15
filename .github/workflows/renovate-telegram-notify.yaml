@@ -20,7 +20,8 @@ jobs:
           PR_URL: ${{ github.event.pull_request.html_url }}
         run: |
           text=$(printf '<b>Renovate PR #%s</b>\n%s\n\n%s' "$PR_NUMBER" "$PR_TITLE" "$PR_URL")
-          curl -s -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
+          # --retry-all-errors: plain --retry skips TLS handshake failures (exit 35).
+          curl -sS --retry 3 --retry-delay 5 --retry-all-errors -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
             --data-urlencode "chat_id=${CHAT_ID}" \
             --data-urlencode "parse_mode=HTML" \
             --data-urlencode "text=${text}"
