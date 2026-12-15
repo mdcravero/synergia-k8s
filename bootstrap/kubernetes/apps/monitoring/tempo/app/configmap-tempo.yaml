@@ -3,6 +3,8 @@ kind: ConfigMap
 metadata:
   name: tempo-values
   namespace: monitoring
+  labels:
+    reconcile.fluxcd.io/watch: Enabled
 data:
   values.yaml: |
     # Monolithic Tempo. Traces live in an emptyDir: a new pod starts empty.

@@ -3,6 +3,8 @@ kind: ConfigMap
 metadata:
   name: loki-values
   namespace: monitoring
+  labels:
+    reconcile.fluxcd.io/watch: Enabled
 data:
   values.yaml: |
     # Single-binary Loki 3: pod logs from alloy-logs, Omada syslog from alloy.

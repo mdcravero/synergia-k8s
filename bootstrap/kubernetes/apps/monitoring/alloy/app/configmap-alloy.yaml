@@ -3,6 +3,8 @@ kind: ConfigMap
 metadata:
   name: alloy-values
   namespace: monitoring
+  labels:
+    reconcile.fluxcd.io/watch: Enabled
 data:
   values.yaml: |
     # Omada syslog receiver; pod logs come from alloy-logs.

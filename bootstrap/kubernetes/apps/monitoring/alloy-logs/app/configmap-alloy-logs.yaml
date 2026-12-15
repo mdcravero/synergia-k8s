@@ -3,6 +3,8 @@ kind: ConfigMap
 metadata:
   name: alloy-logs-values
   namespace: monitoring
+  labels:
+    reconcile.fluxcd.io/watch: Enabled
 data:
   values.yaml: |
     # Per-node collector: pod logs and Talos service logs to Loki. Syslog is ../../alloy.

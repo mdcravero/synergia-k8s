@@ -4,6 +4,8 @@ kind: ConfigMap
 metadata:
   name: homarr-values
   namespace: tools
+  labels:
+    reconcile.fluxcd.io/watch: Enabled
 data:
   values.yaml: |-
     podAnnotations: {}
