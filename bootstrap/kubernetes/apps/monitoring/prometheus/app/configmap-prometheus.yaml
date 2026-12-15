@@ -1277,6 +1277,38 @@ data:
                 annotations:
                   summary: "{{ $labels.disk }} on pve-node-01: SMART attribute {{ $labels.smart_id }} grew by {{ $value }} in the last day"
                   description: "5 = reallocated, 197 = pending, 198 = offline uncorrectable: the disk is failing, start a long self-test (smartctl -t long) and check zpool status. 199 = UDMA CRC: usually the SATA cable, not the disk (the Toshiba in 2026-10). History in the vault note 00 - Hardware y troubleshooting."
+              # A stopped LXC drops out of systemd's unit list (its series disappears), a crashed one stays as failed (0).
+              # So: the LXC that must run, minus the active ones. LXC 100 (old NFS server) is off on purpose.
+              - alert: PveGuestDown
+                expr: |
+                  label_replace(
+                    (
+                      label_replace(vector(1), "name", "pve-container@101.service", "", "")
+                      or label_replace(vector(1), "name", "pve-container@103.service", "", "")
+                    )
+                    unless on(name) (node_systemd_unit_state{job="pve-node-01", name=~"pve-container@.*", state="active"} == 1),
+                    "ctid", "$1", "name", "pve-container@([0-9]+).service"
+                  )
+                  and on() (up{job="pve-node-01"} == 1)
+                for: 5m
+                labels:
+                  severity: critical
+                annotations:
+                  summary: "LXC {{ $labels.ctid }} on pve-node-01 is not running"
+                  description: "101 = AdGuard: LAN clients lose DNS (the cluster falls back to 1.1.1.1). 103 = NetBox. On the host: pct status {{ $labels.ctid }}, then pct start {{ $labels.ctid }}; journalctl -u pve-container@{{ $labels.ctid }} says why it stopped. A new LXC that must run needs its own line in this rule."
+              - alert: PveGuestDiskAlmostFull
+                expr: |
+                  label_replace(
+                    100 * (1 - node_filesystem_avail_bytes{job="pve-node-01", mountpoint=~"/rpool/data/subvol-[0-9]+-disk-[0-9]+"}
+                              / node_filesystem_size_bytes{job="pve-node-01", mountpoint=~"/rpool/data/subvol-[0-9]+-disk-[0-9]+"}),
+                    "ctid", "$1", "mountpoint", "/rpool/data/subvol-([0-9]+)-disk-[0-9]+"
+                  ) > 85
+                for: 30m
+                labels:
+                  severity: warning
+                annotations:
+                  summary: "Root disk of LXC {{ $labels.ctid }} on pve-node-01 is {{ $value | printf \"%.0f\" }}% full"
+                  description: "The size is the ZFS quota Proxmox set for the container, not free space in rpool. Free space inside the LXC (AdGuard's query log on 101, logs on 103) or grow it on the host with pct resize {{ $labels.ctid }} rootfs +2G."
 
           - name: syslog
             rules:
