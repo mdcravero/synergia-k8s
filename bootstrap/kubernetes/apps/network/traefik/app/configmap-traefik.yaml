@@ -4,6 +4,8 @@ kind: ConfigMap
 metadata:
   name: traefik-values
   namespace: traefik
+  labels:
+    reconcile.fluxcd.io/watch: Enabled
 data:
   values.yaml: |-
 

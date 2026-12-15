@@ -4,6 +4,8 @@ kind: ConfigMap
 metadata:
   name: prowlarr-values
   namespace: media
+  labels:
+    reconcile.fluxcd.io/watch: Enabled
 data:
   values.yaml: |-
  

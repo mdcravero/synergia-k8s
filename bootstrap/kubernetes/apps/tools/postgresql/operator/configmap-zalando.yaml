@@ -4,6 +4,8 @@ kind: ConfigMap
 metadata:
   name: zalando-values
   namespace: tools
+  labels:
+    reconcile.fluxcd.io/watch: Enabled
 data:
   values.yaml: |-
     image:

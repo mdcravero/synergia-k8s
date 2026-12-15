@@ -4,6 +4,8 @@ kind: ConfigMap
 metadata:
   name: authelia-values
   namespace: security
+  labels:
+    reconcile.fluxcd.io/watch: Enabled
 data:
   values.yaml: |-
     enabled: true

@@ -3,6 +3,8 @@ kind: ConfigMap
 metadata:
   name: prometheus-values
   namespace: monitoring
+  labels:
+    reconcile.fluxcd.io/watch: Enabled
 data:
   values.yaml: |-
     # Chart 28+: disable default scrapeConfigs map so scrape jobs are only those in serverFiles.prometheus.yml
