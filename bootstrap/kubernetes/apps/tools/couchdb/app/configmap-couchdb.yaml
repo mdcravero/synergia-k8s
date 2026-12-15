@@ -21,6 +21,8 @@ data:
     couchdbConfig:
       couchdb:
         uuid: "c31d19dd02594378b84ddcf1b045b820"
+        # Creates the _users and _replicator system databases on startup if missing
+        single_node: "true"
       httpd:
         enable_cors: "true"
         bind_address: "0.0.0.0"
