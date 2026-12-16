@@ -73,11 +73,9 @@ spec:
               value: postgres
             - name: HBOX_DATABASE_DATABASE
               value: homebox
+            # In-cluster Service, not the LoadBalancer IP: LB traffic is SNATed and depends on allowedSourceRanges.
             - name: HBOX_DATABASE_HOST
-              valueFrom:
-                secretKeyRef:
-                  name: secret-homebox
-                  key: database-host
+              value: postgres-cluster.tools.svc.cluster.local
             - name: HBOX_DATABASE_PORT
               value: "5432"
             - name: HBOX_DATABASE_NAME
