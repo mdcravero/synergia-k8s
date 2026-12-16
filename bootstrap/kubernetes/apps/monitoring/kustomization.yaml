@@ -5,6 +5,5 @@ resources:
   - ./loki-stack/app
   - ./loki/app
   - ./alloy-logs/app
-  - ./tempo/app
   - ./prometheus/app
   - ./alloy/app
