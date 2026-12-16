@@ -26,16 +26,6 @@ data:
         serviceMonitor:
           enabled: false
 
-    # Every request is traced; query parameters are redacted and no headers are captured by default.
-    tracing:
-      sampleRate: 1.0
-      otlp:
-        enabled: true
-        http:
-          enabled: true
-          endpoint: http://tempo.monitoring.svc.cluster.local:4318/v1/traces
-
-
     additionalArguments:
       - "--api.insecure=false"
       - "--api.dashboard=true"

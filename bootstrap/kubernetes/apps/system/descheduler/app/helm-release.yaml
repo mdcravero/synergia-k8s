@@ -47,10 +47,10 @@ spec:
                     - key: app
                       operator: NotIn
                       values: [home-assistant]
-                    # BestEffort pods free no requests; pushgateway and tempo lose their data on restart.
+                    # BestEffort pods free no requests; pushgateway loses its data on restart.
                     - key: app.kubernetes.io/name
                       operator: NotIn
-                      values: [prometheus-pushgateway, homarr, tempo]
+                      values: [prometheus-pushgateway, homarr]
                     # Backup and Renovate jobs run in the same window.
                     - key: batch.kubernetes.io/job-name
                       operator: DoesNotExist

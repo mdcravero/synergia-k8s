@@ -2565,6 +2565,9 @@ data:
         deleteDatasources:
           - name: loki-next
             orgId: 1
+          # Tempo was removed in December 2026; this entry can go once Grafana has dropped it.
+          - name: tempo
+            orgId: 1
         datasources:
         - access: proxy
           basicAuth: false
@@ -2589,14 +2592,8 @@ data:
             queryType: "range"
             metrics: false
             logs: true
-            # Links the trace_id in Traefik's access log to Tempo; $$ escapes env expansion.
-            derivedFields:
-              - name: TraceID
-                matcherRegex: '"trace_id":"(\w+)"'
-                datasourceUid: tempo
-                url: '$${__value.raw}'
           name: loki-home
-          # Pinned uid: dashboards and Tempo's trace-to-logs link use it.
+          # Pinned uid: dashboards use it.
           uid: PFD47E6011A697DC0
           type: loki
           # Loki 3 (monitoring/loki).
@@ -2612,20 +2609,3 @@ data:
           uid: loki-legacy
           type: loki
           url: http://loki-stack:3100
-        # Tempo: Traefik's traces; "Logs for this span" opens matching lines in loki-home.
-        - access: proxy
-          basicAuth: false
-          isDefault: false
-          jsonData:
-            tracesToLogsV2:
-              datasourceUid: PFD47E6011A697DC0
-              spanStartTimeShift: "-5m"
-              spanEndTimeShift: "5m"
-              customQuery: true
-              query: '{namespace="traefik"} |= "$${__trace.traceId}"'
-            nodeGraph:
-              enabled: true
-          name: tempo
-          uid: tempo
-          type: tempo
-          url: http://tempo.monitoring.svc.cluster.local:3200
