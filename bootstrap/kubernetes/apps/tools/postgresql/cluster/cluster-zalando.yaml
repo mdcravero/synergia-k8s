@@ -25,14 +25,13 @@ spec:
     - authelia_user
     - homebox
     - ha-user
-  enableMasterLoadBalancer: true
+  # No LoadBalancer: every client uses the in-cluster Service. For ad hoc access, use kubectl port-forward.
+  enableMasterLoadBalancer: false
   enableReplicaLoadBalancer: false
   enableConnectionPooler: false
   enableReplicaConnectionPooler: false
   enableMasterPoolerLoadBalancer: false
   enableReplicaPoolerLoadBalancer: false
-  allowedSourceRanges:
-    - 10.0.0.0/8
   databases:
     authelia: authelia_user
     homebox: homebox
@@ -88,10 +87,6 @@ spec:
     prometheus.io/scrape: "true"
     prometheus.io/port: "9187"
     prometheus.io/path: "/metrics"
-  # The operator only merge-patches Service annotations: remove renamed or dropped keys from the Service by hand.
-  serviceAnnotations:
-    metallb.io/address-pool: main-pool
-    metallb.io/loadBalancerIPs: 10.42.20.70
   resources:
     requests:
       cpu: 10m
