@@ -1,0 +1,70 @@
+---
+# Postgres ingress: known clients only. A new app that needs the database must be added here.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: postgres-cluster-ingress
+  namespace: tools
+spec:
+  description: "Postgres: ingress from known clients only"
+  # Not cluster-name alone: the logical backup pods carry it too.
+  endpointSelector:
+    matchLabels:
+      application: spilo
+      cluster-name: postgres-cluster
+  ingress:
+    # Apps, the daily logical backup and the restore drill Job.
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: finance
+          matchExpressions:
+            - key: app
+              operator: In
+              values: [finance-mafi, finance-matute]
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: security
+            app.kubernetes.io/name: authelia
+        - matchLabels:
+            app: homebox
+        - matchLabels:
+            app: home-assistant
+        - matchLabels:
+            application: spilo-logical-backup
+            cluster-name: postgres-cluster
+        - matchLabels:
+            app.kubernetes.io/name: postgres-restore-test
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+    # Operator: syncs roles and databases (5432) and calls the Patroni API (8008).
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: postgres-operator
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+            - port: "8008"
+              protocol: TCP
+    # Other members of this cluster, for numberOfInstances > 1 (replication and Patroni).
+    - fromEndpoints:
+        - matchLabels:
+            application: spilo
+            cluster-name: postgres-cluster
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+            - port: "8008"
+              protocol: TCP
+    # Metrics from the postgres-exporter sidecar.
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+            app.kubernetes.io/component: server
+      toPorts:
+        - ports:
+            - port: "9187"
+              protocol: TCP
