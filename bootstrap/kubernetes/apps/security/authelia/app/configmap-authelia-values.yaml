@@ -17,6 +17,9 @@ data:
           items:
             - key: issuer_private.pem
               path: issuer_private.pem
+            # pbkdf2 digest of Grafana's OIDC client secret; the plain secret lives in secret-grafana.
+            - key: oidc.client.grafana.digest
+              path: oidc.client.grafana.digest
 
     rbac:
       enabled: true
@@ -161,6 +164,13 @@ data:
               use: sig
               key:
                 path: /secrets/secret-authelia/issuer_private.pem
+          # Grafana: admins only, always with two factors. Anyone else is denied here, before Grafana.
+          authorization_policies:
+            grafana:
+              default_policy: deny
+              rules:
+                - policy: two_factor
+                  subject: group:admins
           clients:
             - client_id: homebox
               client_name: Homebox
@@ -171,6 +181,27 @@ data:
               pkce_challenge_method: S256
               redirect_uris:
                 - https://homebox.synergia.net.ar/api/v1/users/login/oidc/callback
+              scopes:
+                - openid
+                - profile
+                - email
+                - groups
+              response_types:
+                - code
+              grant_types:
+                - authorization_code
+              token_endpoint_auth_method: client_secret_basic
+            - client_id: grafana
+              client_name: Grafana
+              # Read from the mounted Secret, so the digest stays out of Git.
+              client_secret:
+                path: /secrets/secret-authelia/oidc.client.grafana.digest
+              public: false
+              authorization_policy: grafana
+              require_pkce: true
+              pkce_challenge_method: S256
+              redirect_uris:
+                - https://grafana.synergia.net.ar/login/generic_oauth
               scopes:
                 - openid
                 - profile

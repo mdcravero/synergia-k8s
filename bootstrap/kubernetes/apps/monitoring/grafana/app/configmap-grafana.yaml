@@ -59,6 +59,39 @@ data:
       userKey: "admin-user"
       passwordKey: "admin-password"
 
+    # OIDC client secret for Authelia SSO; its pbkdf2 digest lives in secret-authelia.
+    envValueFrom:
+      GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET:
+        secretKeyRef:
+          name: secret-grafana
+          key: oidc-client-secret
+
+    grafana.ini:
+      server:
+        # The OAuth callback URL is built from this.
+        root_url: https://grafana.synergia.net.ar
+      # SSO with Authelia. The local login form stays as break-glass access for the
+      # bootstrap admin: SSO depends on Authelia, and Authelia on Postgres.
+      auth.generic_oauth:
+        enabled: true
+        name: Authelia
+        icon: signin
+        client_id: grafana
+        scopes: openid profile email groups
+        empty_scopes: false
+        auth_url: https://auth.synergia.net.ar/api/oidc/authorization
+        token_url: https://auth.synergia.net.ar/api/oidc/token
+        api_url: https://auth.synergia.net.ar/api/oidc/userinfo
+        login_attribute_path: preferred_username
+        groups_attribute_path: groups
+        name_attribute_path: name
+        use_pkce: true
+        # Admins get the org Admin role; anyone else is refused (Authelia already denies them).
+        role_attribute_path: contains(groups[*], 'admins') && 'Admin' || ''
+        role_attribute_strict: true
+        # SSO never grants Grafana server admin; that stays with the bootstrap admin.
+        allow_assign_grafana_admin: false
+
     service:
       enabled: true
       type: LoadBalancer
