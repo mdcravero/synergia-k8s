@@ -28,6 +28,7 @@
         "jellyfin/jellyfin",
         "lscr.io/linuxserver/sonarr",
         "lscr.io/linuxserver/radarr",
+        "lscr.io/linuxserver/lidarr",
         "linuxserver/bazarr",
         "ghcr.io/seerr-team/seerr",
         "maintainerr/maintainerr",
@@ -36,6 +37,11 @@
       ],
       "groupName": "media stack",
       "automerge": false
+    },
+    {
+      "description": "linuxserver *arr images are pinned to version-<major>.<minor>.<patch>.<build> tags, which docker versioning rejects, so Renovate skipped them without a warning (and the Dependency Dashboard hides skipped deps). Parse them with a regex instead.",
+      "matchPackageNames": ["lscr.io/linuxserver/sonarr", "lscr.io/linuxserver/radarr", "lscr.io/linuxserver/lidarr"],
+      "versioning": "regex:^version-(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)\\.(?<build>\\d+)$"
     },
     {
       "description": "Frequent releases: check as soon as detected, patches auto-merge",
