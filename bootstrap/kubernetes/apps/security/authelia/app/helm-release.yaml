@@ -11,7 +11,7 @@ spec:
     spec:
       chart: authelia
       # Plain semver only: Renovate skipped "0.11.06" as invalid and never proposed an update.
-      version: "0.11.6"
+      version: "0.11.23"
       sourceRef:
         kind: HelmRepository
         name: authelia
