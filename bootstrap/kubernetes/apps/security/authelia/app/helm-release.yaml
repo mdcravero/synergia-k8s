@@ -17,6 +17,13 @@ spec:
         namespace: security
       reconcileStrategy: ChartVersion
   releaseName: authelia
+  # The chart's values.schema.json references https://charts.authelia.com/definitions.json,
+  # and helm-controller (Flux 2.10) refuses external $ref, so every upgrade failed.
+  # Validate the values locally with `helm template` (Helm 3 resolves the remote schema) instead.
+  install:
+    disableSchemaValidation: true
+  upgrade:
+    disableSchemaValidation: true
   valuesFrom:
     - kind: ConfigMap
       name: authelia-values
