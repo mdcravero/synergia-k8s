@@ -25,7 +25,7 @@ spec:
           restartPolicy: OnFailure
           containers:
           - name: etcd-backup
-            image: rclone/rclone:1.76.0
+            image: rclone/rclone:1.76.1
             command:
             - sh
             - -c

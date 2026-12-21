@@ -19,7 +19,7 @@ spec:
           restartPolicy: OnFailure
           containers:
             - name: homeassistant-backup
-              image: rclone/rclone:1.76.0
+              image: rclone/rclone:1.76.1
               command:
                 - sh
                 - -c
