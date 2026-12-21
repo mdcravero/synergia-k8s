@@ -17,6 +17,16 @@ spec:
   interval: 30m
   timeout: 10m
   releaseName: loki
+  # Undo changes made outside Helm. The UPS shutdown script scales Loki to 0
+  # (apps/system/ups-shutdown), and this puts it back to 1 replica on boot.
+  driftDetection:
+    mode: enabled
+    ignore:
+      # Immutable after creation: a difference there could never be fixed
+      # and would fail every reconcile.
+      - paths: ["/spec/volumeClaimTemplates"]
+        target:
+          kind: StatefulSet
   install:
     remediation:
       retries: 3

@@ -1,0 +1,104 @@
+---
+# Scale the workloads with Longhorn volumes to 0 before the shutdown, and
+# back up in the script's --detach-test. On boot, Flux puts them back to 1
+# replica: kustomize-controller for Jellyfin and OpenClaw, and helm-controller
+# drift detection for Loki.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ups-shutdown
+  namespace: media
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments/scale"]
+    resourceNames: ["jellyfin"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ups-shutdown
+  namespace: media
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: ups-shutdown
+subjects:
+  - kind: ServiceAccount
+    name: ups-shutdown
+    namespace: kube-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ups-shutdown
+  namespace: agents
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments/scale"]
+    resourceNames: ["openclaw"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ups-shutdown
+  namespace: agents
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: ups-shutdown
+subjects:
+  - kind: ServiceAccount
+    name: ups-shutdown
+    namespace: kube-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ups-shutdown
+  namespace: monitoring
+rules:
+  - apiGroups: ["apps"]
+    resources: ["statefulsets/scale"]
+    resourceNames: ["loki"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ups-shutdown
+  namespace: monitoring
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: ups-shutdown
+subjects:
+  - kind: ServiceAccount
+    name: ups-shutdown
+    namespace: kube-system
+---
+# Read the Longhorn volumes, to wait until they are detached.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ups-shutdown
+  namespace: longhorn-system
+rules:
+  - apiGroups: ["longhorn.io"]
+    resources: ["volumes"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ups-shutdown
+  namespace: longhorn-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: ups-shutdown
+subjects:
+  - kind: ServiceAccount
+    name: ups-shutdown
+    namespace: kube-system
