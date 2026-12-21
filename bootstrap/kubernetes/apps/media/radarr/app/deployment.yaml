@@ -38,7 +38,7 @@ spec:
             # /run is a root-owned emptyDir, so set the flag non-root detection would set; without it the app never starts.
             - name: LSIO_NON_ROOT_USER
               value: "1"
-          image: lscr.io/linuxserver/radarr:version-6.1.1.10360
+          image: lscr.io/linuxserver/radarr:version-6.4.4.10685
           name: radarr
           securityContext:
             allowPrivilegeEscalation: false

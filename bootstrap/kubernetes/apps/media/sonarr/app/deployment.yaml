@@ -38,7 +38,7 @@ spec:
             # /run is a root-owned emptyDir, so set the flag non-root detection would set; without it the app never starts.
             - name: LSIO_NON_ROOT_USER
               value: "1"
-          image: lscr.io/linuxserver/sonarr:version-4.0.17.2952
+          image: lscr.io/linuxserver/sonarr:version-4.0.20.3014
           name: sonarr
           securityContext:
             allowPrivilegeEscalation: false

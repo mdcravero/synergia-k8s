@@ -23,7 +23,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: trans-shows
-          image: "lscr.io/linuxserver/transmission:4.1.4"
+          image: "lscr.io/linuxserver/transmission:4.1.5"
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:

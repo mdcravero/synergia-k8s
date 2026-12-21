@@ -37,7 +37,7 @@ spec:
             - name: LSIO_NON_ROOT_USER
               value: "1"
           # Development tag until 1.6.3 is stable; never go back to 1.6.2 (the DB may carry 1.6.3 migrations).
-          image: linuxserver/bazarr:1.6.3-development
+          image: linuxserver/bazarr:1.6.4-development
           name: bazarr
           securityContext:
             allowPrivilegeEscalation: false
