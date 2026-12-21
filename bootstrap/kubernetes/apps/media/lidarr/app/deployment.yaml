@@ -38,7 +38,7 @@ spec:
             # /run is a root-owned emptyDir, so set the flag non-root detection would set; without it the app never starts.
             - name: LSIO_NON_ROOT_USER
               value: "1"
-          image: lscr.io/linuxserver/lidarr:version-3.1.0.4875
+          image: lscr.io/linuxserver/lidarr:version-3.1.6.5079
           name: lidarr
           securityContext:
             allowPrivilegeEscalation: false
