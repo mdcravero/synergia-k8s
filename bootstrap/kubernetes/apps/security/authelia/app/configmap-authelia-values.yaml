@@ -20,6 +20,9 @@ data:
             # pbkdf2 digest of Grafana's OIDC client secret; the plain secret lives in secret-grafana.
             - key: oidc.client.grafana.digest
               path: oidc.client.grafana.digest
+            # pbkdf2 digest of Homebox's OIDC client secret; the plain secret lives in secret-homebox.
+            - key: oidc.client.homebox.digest
+              path: oidc.client.homebox.digest
 
     rbac:
       enabled: true
@@ -174,7 +177,9 @@ data:
           clients:
             - client_id: homebox
               client_name: Homebox
-              client_secret: '$pbkdf2-sha512$310000$G0x0JEzoQ8oyoDyUi5sQcQ$Wu2u6b9Fdvsf8Is/tjbM8rj2jeyI4POddgGCEOqUyuSW.zDSpEJGVpXnT32T6p7uRgGNw2XRYDN0iTmApBaxUQ'
+              # Read from the mounted Secret, so the digest stays out of Git.
+              client_secret:
+                path: /secrets/secret-authelia/oidc.client.homebox.digest
               public: false
               authorization_policy: one_factor
               require_pkce: true

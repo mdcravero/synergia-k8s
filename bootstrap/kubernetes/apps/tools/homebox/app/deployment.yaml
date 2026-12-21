@@ -5,6 +5,9 @@ metadata:
   namespace: tools
   labels:
     app: homebox
+  annotations:
+    # Restart when secret-homebox changes (e.g. OIDC client secret rotation): env vars are only read at start.
+    reloader.stakater.com/auto: "true"
 spec:
   replicas: 1
   strategy:
