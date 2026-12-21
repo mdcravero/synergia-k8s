@@ -1,0 +1,31 @@
+---
+# Approves kubelet serving certificate CSRs. The Raspberry Pis lose their
+# kubelet PKI on every boot, and until their CSR is approved, kubectl
+# logs/exec and metrics-server fail on them.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: kubelet-csr-approver
+  namespace: kube-system
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: kubelet-csr-approver
+      version: 1.2.16
+      sourceRef:
+        kind: HelmRepository
+        name: kubelet-csr-approver
+        namespace: kube-system
+      interval: 1m
+  values:
+    # Only the cluster's node names, with each node's own IP.
+    providerRegex: ^synergia-0[1235]$
+    providerIpPrefixes:
+      - 10.42.20.5/32
+      - 10.42.20.6/32
+      - 10.42.20.7/32
+      - 10.42.20.12/32
+    # Node names don't resolve from pods, and on a cold boot AdGuard (the
+    # only DNS) may still be down: the name, IP and requester checks stay on.
+    bypassDnsResolution: true
