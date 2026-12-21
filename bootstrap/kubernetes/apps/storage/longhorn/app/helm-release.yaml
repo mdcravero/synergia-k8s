@@ -48,6 +48,10 @@ spec:
       systemManagedComponentsNodeSelector: "type:wk-amd"
       # Let a drain proceed once the only replica has stopped.
       nodeDrainPolicy: allow-if-replica-is-stopped
+      # After a Longhorn upgrade, move volumes to the new default engine image one at a time:
+      # live upgrade if attached and healthy, offline if detached. "0" (the default) never does,
+      # which left volumes on old engines without their fixes.
+      concurrentAutomaticEngineUpgradePerNodeLimit: 1
 
     # With one replica, backups are the only other copy; plain files, so NFS works.
     defaultBackupStore:
