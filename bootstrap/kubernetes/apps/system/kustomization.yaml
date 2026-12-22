@@ -6,3 +6,4 @@ resources:
   - ./kubelet-csr-approver/app
   - ./metrics-server/app
   - ./reloader/app
+  - ./ups-shutdown/app
