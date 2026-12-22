@@ -71,9 +71,19 @@ data:
               stage.regex {
                 expression = `online detection result of \[(?P<wan>WAN\d+)\] was (?P<state>online|offline)`
               }
-              stage.template {
-                source   = "wan_online"
-                template = `{{ if eq .state "online" }}1{{ else }}0{{ end }}`
+              // Map the state to 1/0 without Go templates: the chart runs this whole
+              // config through Helm's tpl, which evaluates any double-brace action at
+              // render time (an if/else template here once became a fixed 0).
+              // Keep double braces out of this config, comments included.
+              stage.replace {
+                source     = "state"
+                expression = "^(online)$"
+                replace    = "1"
+              }
+              stage.replace {
+                source     = "state"
+                expression = "^(offline)$"
+                replace    = "0"
               }
               stage.labels {
                 values = { wan = "" }
@@ -82,7 +92,7 @@ data:
                 metric.gauge {
                   name              = "omada_wan_online"
                   description       = "1 if the gateway's online detection says this WAN reaches the internet, 0 if not."
-                  source            = "wan_online"
+                  source            = "state"
                   action            = "set"
                   max_idle_duration = "720h"
                 }
