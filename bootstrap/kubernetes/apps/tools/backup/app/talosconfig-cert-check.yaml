@@ -41,7 +41,8 @@ spec:
 
                   echo "talosconfig client cert expires in ${DAYS_LEFT} days (${ENDDATE})"
 
-                  cat <<EOF | curl --silent --show-error --data-binary @- \
+                  # --fail: a rejected push fails the job, which TalosConfigCertCheckStale catches.
+                  cat <<EOF | curl --fail --silent --show-error --data-binary @- \
                     "${PUSHGATEWAY_URL}/metrics/job/talosconfig-cert-check/cert/talosconfig"
                   # TYPE talos_client_cert_expiry_days gauge
                   talos_client_cert_expiry_days ${DAYS_LEFT}

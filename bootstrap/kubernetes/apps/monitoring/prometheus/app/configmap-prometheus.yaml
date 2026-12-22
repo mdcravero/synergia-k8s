@@ -816,14 +816,28 @@ data:
                   description: "Flux cannot fetch this source, so nothing depending on it updates. Run: flux get sources all -A"
           - name: certificates
             rules:
+              # Pushed daily by backup-system/talosconfig-cert-check. 30 days leaves room for the manual renewal.
               - alert: TalosConfigCertExpiringSoon
-                expr: talos_client_cert_expiry_days < 7
+                expr: talos_client_cert_expiry_days < 30
                 for: 0m
                 labels:
                   severity: warning
                 annotations:
                   summary: "talosconfig client cert expires in {{ $value }} days"
                   description: "Renew the client cert and update the talosconfig Secret. etcd-backup fails once it expires."
+              # Guards the alert above: without a fresh run the metric goes stale, and after a
+              # Pushgateway restart (no persistence) it is absent until the next run. A rejected
+              # push fails the job (curl --fail), so a successful run means the metric was pushed.
+              - alert: TalosConfigCertCheckStale
+                expr: |
+                  time() - kube_cronjob_status_last_successful_time{namespace="backup-system", cronjob="talosconfig-cert-check"} > 93600
+                  or absent(kube_cronjob_status_last_successful_time{namespace="backup-system", cronjob="talosconfig-cert-check"})
+                for: 15m
+                labels:
+                  severity: warning
+                annotations:
+                  summary: "No successful talosconfig cert check in 26h"
+                  description: "CronJob backup-system/talosconfig-cert-check (daily at 06:00 UTC) has had no successful run in 26 hours, or kube-state-metrics no longer reports it, so TalosConfigCertExpiringSoon cannot fire. Check the latest job: kubectl logs -n backup-system job/<name>."
           - name: postgresql
             rules:
               - alert: PostgresqlExporterUnreachable
