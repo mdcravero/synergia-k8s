@@ -94,7 +94,10 @@ data:
 
     service:
       enabled: true
-      type: LoadBalancer
+      # No LoadBalancer or NodePort: plain HTTP there let the local admin password
+      # cross the LAN in clear. Clients use https://grafana.synergia.net.ar via
+      # Traefik; for ad hoc access, use kubectl port-forward.
+      type: ClusterIP
       port: 80
       targetPort: 3000
 
