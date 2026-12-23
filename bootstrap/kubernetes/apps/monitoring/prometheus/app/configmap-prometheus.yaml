@@ -664,6 +664,45 @@ data:
                 regex: (|POD)
               - action: labeldrop
                 regex: (id|image|name)
+          # PVC filesystem usage, which the kubelet serves on /metrics, not /metrics/cadvisor.
+          - job_name: kubelet
+            scrape_interval: 2m
+            scheme: https
+            metrics_path: /metrics
+            authorization:
+              credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+            tls_config:
+              insecure_skip_verify: true
+            kubernetes_sd_configs:
+              - role: node
+            relabel_configs:
+              - source_labels: [__meta_kubernetes_node_name]
+                target_label: instance
+            metric_relabel_configs:
+              - source_labels: [__name__]
+                action: keep
+                regex: kubelet_volume_stats_(capacity_bytes|used_bytes|available_bytes)
+          # longhorn-manager (synergia-05 only). Its NetworkPolicy admits Prometheus on 9500 through
+          # networkPolicies.metricsScrapeSources in the Longhorn HelmRelease.
+          - job_name: longhorn
+            kubernetes_sd_configs:
+              - role: pod
+                namespaces:
+                  names:
+                    - longhorn-system
+            relabel_configs:
+              - source_labels: [__meta_kubernetes_pod_label_app]
+                action: keep
+                regex: longhorn-manager
+              - source_labels: [__meta_kubernetes_pod_ip]
+                replacement: $1:9500
+                target_label: __address__
+              - source_labels: [__meta_kubernetes_pod_node_name]
+                target_label: instance
+            metric_relabel_configs:
+              - source_labels: [__name__]
+                action: keep
+                regex: longhorn_(volume_(robustness|state|capacity_bytes|actual_size_bytes|last_backup_at|file_system_read_only)|disk_(capacity_bytes|usage_bytes|health)|node_status|backup_state)
           - job_name: kubernetes-pods-tools
             scrape_interval: 2m
             scrape_timeout: 90s
@@ -952,6 +991,95 @@ data:
                 annotations:
                   summary: "{{ $labels.instance }} is at {{ $value | printf \"%.0f\" }} °C"
                   description: "The hottest sensor on {{ $labels.instance }} has been above 75 °C for 10 minutes; at 80 °C a Raspberry Pi 4 slows its CPU down. Compare with the rack sensor in Home Assistant (Rack Climate Temp): if the rack is hot too, open the rack door; if only this node is hot, check its fan (PoE HAT on the RPi4s) and what is running on it."
+          # Longhorn keeps one replica per volume on synergia-05; its nightly backup to NFS is the only
+          # other copy. NFS PVCs do not enforce their size, so they are watched at the dataset level.
+          - name: storage
+            rules:
+              - alert: LonghornVolumeFaulted
+                expr: longhorn_volume_robustness{state="faulted"} == 1
+                for: 2m
+                labels:
+                  severity: critical
+                annotations:
+                  summary: "Longhorn volume {{ $labels.pvc_namespace }}/{{ $labels.pvc }} is faulted"
+                  description: "With one replica, faulted means the only copy of the volume is unusable: the app on it is down or about to fail. Check the volume and its replica in the Longhorn UI and the instance-manager logs on synergia-05. If the replica is lost, restore the last backup from the Longhorn UI."
+              - alert: LonghornVolumeDegraded
+                expr: longhorn_volume_robustness{state="degraded"} == 1
+                for: 15m
+                labels:
+                  severity: warning
+                annotations:
+                  summary: "Longhorn volume {{ $labels.pvc_namespace }}/{{ $labels.pvc }} is degraded"
+                  description: "A replica has been unhealthy for 15 minutes and Longhorn has not rebuilt it. Check the volume's replicas in the Longhorn UI."
+              - alert: LonghornVolumeReadOnly
+                expr: longhorn_volume_file_system_read_only == 1
+                for: 2m
+                labels:
+                  severity: critical
+                annotations:
+                  summary: "Filesystem of Longhorn volume {{ $labels.pvc_namespace }}/{{ $labels.pvc }} is read-only"
+                  description: "The kernel remounted the volume read-only after an I/O error, so the app cannot write (SQLite apps fail). Restarting the pod remounts it; if it comes back, check the replica in the Longhorn UI and talosctl dmesg on synergia-05."
+              - alert: LonghornBackupStale
+                expr: |
+                  (time() - longhorn_volume_last_backup_at > 93600)
+                    and on(volume) (longhorn_volume_state{state="attached"} == 1)
+                for: 30m
+                labels:
+                  severity: warning
+                annotations:
+                  summary: "No Longhorn backup of {{ $labels.pvc_namespace }}/{{ $labels.pvc }} in 26h"
+                  description: "The backup-daily recurring job (03:00 ART) backs up every attached volume to NFS; with one replica that backup is the only other copy. Detached volumes are skipped on purpose. A new volume fires this until its first nightly backup. Check the backup-daily job in longhorn-system and the volume's backups in the Longhorn UI."
+              - alert: LonghornDiskAlmostFull
+                expr: |
+                  100 * (1 - node_filesystem_avail_bytes{job="node-exporter", mountpoint="/var/mnt/longhorn"}
+                           / node_filesystem_size_bytes{job="node-exporter", mountpoint="/var/mnt/longhorn"}) > 70
+                for: 30m
+                labels:
+                  severity: warning
+                annotations:
+                  summary: "Longhorn disk on {{ $labels.instance }} is {{ $value | printf \"%.0f\" }}% full"
+                  description: "Longhorn stops scheduling replicas on a disk with less than 25% free (storageMinimalAvailablePercentage), so new volumes and expansions fail past 75%. Look for the biggest volumes and old snapshots in the Longhorn UI."
+              - alert: PersistentVolumeAlmostFull
+                expr: |
+                  100 * kubelet_volume_stats_used_bytes / kubelet_volume_stats_capacity_bytes > 85
+                    and on(namespace, persistentvolumeclaim) kube_persistentvolumeclaim_info{storageclass="longhorn"}
+                for: 30m
+                labels:
+                  severity: warning
+                annotations:
+                  summary: "PVC {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} is {{ $value | printf \"%.0f\" }}% full"
+                  description: "Longhorn PVCs only; NFS PVCs share their dataset on pve-node-01 (NfsDatasetAlmostFull). Free space in the app or expand the PVC: Longhorn grows a volume online when its storage request goes up in Git."
+              - alert: PersistentVolumeCritical
+                expr: |
+                  100 * kubelet_volume_stats_used_bytes / kubelet_volume_stats_capacity_bytes > 95
+                    and on(namespace, persistentvolumeclaim) kube_persistentvolumeclaim_info{storageclass="longhorn"}
+                for: 5m
+                labels:
+                  severity: critical
+                annotations:
+                  summary: "PVC {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} is {{ $value | printf \"%.0f\" }}% full"
+                  description: "The app will start failing writes; SQLite databases can be left corrupt. Free space or expand the PVC now."
+              - alert: NfsDatasetAlmostFull
+                expr: |
+                  100 * (1 - node_filesystem_avail_bytes{job="pve-node-01", mountpoint=~"/srv/nfs4/k8s(/.*)?"}
+                           / node_filesystem_size_bytes{job="pve-node-01", mountpoint=~"/srv/nfs4/k8s(/.*)?"}) > 85
+                for: 30m
+                labels:
+                  severity: warning
+                annotations:
+                  summary: "NFS dataset {{ $labels.device }} on pve-node-01 is {{ $value | printf \"%.0f\" }}% full"
+                  description: "nfs-client PVCs do not enforce their size and all live in these datasets; one without a quota fills when its ZFS pool does. On the host: zfs list -o name,used,avail,quota -r rpool/nfs tank/k8s."
+              - alert: StorageMetricsDown
+                expr: |
+                  max by (job) (up{job=~"longhorn|kubelet"}) == 0
+                    or absent(up{job="longhorn"})
+                    or absent(up{job="kubelet"})
+                for: 10m
+                labels:
+                  severity: warning
+                annotations:
+                  summary: "Prometheus cannot scrape the {{ $labels.job }} metrics"
+                  description: "The Longhorn and PVC alerts cannot fire without them. longhorn: is longhorn-manager running on synergia-05, and does its NetworkPolicy still admit Prometheus on 9500 (metricsScrapeSources in the Longhorn HelmRelease)? kubelet: it uses the same auth as kubelet-cadvisor, so check that job too."
           # Thresholds follow the upstream etcd mixin. One member down keeps quorum.
           - name: etcd
             rules:
