@@ -703,6 +703,26 @@ data:
               - source_labels: [__name__]
                 action: keep
                 regex: longhorn_(volume_(robustness|state|capacity_bytes|actual_size_bytes|last_backup_at|file_system_read_only)|disk_(capacity_bytes|usage_bytes|health)|node_status|backup_state)
+          # cert-manager controller. Only the per-Certificate series the certificates alerts use.
+          - job_name: cert-manager
+            kubernetes_sd_configs:
+              - role: pod
+                namespaces:
+                  names:
+                    - cert-manager
+            relabel_configs:
+              - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name, __meta_kubernetes_pod_label_app_kubernetes_io_component]
+                action: keep
+                regex: cert-manager;controller
+              - source_labels: [__meta_kubernetes_pod_ip]
+                replacement: $1:9402
+                target_label: __address__
+              - source_labels: [__meta_kubernetes_pod_node_name]
+                target_label: instance
+            metric_relabel_configs:
+              - source_labels: [__name__]
+                action: keep
+                regex: certmanager_certificate_(expiration_timestamp_seconds|renewal_timestamp_seconds|ready_status)
           - job_name: kubernetes-pods-tools
             scrape_interval: 2m
             scrape_timeout: 90s
@@ -877,6 +897,42 @@ data:
                 annotations:
                   summary: "No successful talosconfig cert check in 26h"
                   description: "CronJob backup-system/talosconfig-cert-check (daily at 06:00 UTC) has had no successful run in 26 hours, or kube-state-metrics no longer reports it, so TalosConfigCertExpiringSoon cannot fire. Check the latest job: kubectl logs -n backup-system job/<name>."
+              # cert-manager keeps Ready=True while the old certificate is still valid, so a failing
+              # renewal shows up here first: renewal_timestamp is when it should have renewed.
+              # Both timestamps are 0 until the first issuance; CertificateNotReady covers that case.
+              - alert: CertificateRenewalOverdue
+                expr: time() - (certmanager_certificate_renewal_timestamp_seconds > 0) > 86400
+                for: 1h
+                labels:
+                  severity: warning
+                annotations:
+                  summary: "Certificate {{ $labels.namespace }}/{{ $labels.name }} is {{ $value | humanizeDuration }} past its renewal time"
+                  description: "cert-manager should have renewed it and has not. Find the failing step: kubectl describe certificate -n {{ $labels.namespace }} {{ $labels.name }}, then the CertificateRequest, Order and Challenge, and kubectl logs -n cert-manager deploy/cert-manager."
+              - alert: CertificateExpiringSoon
+                expr: (certmanager_certificate_expiration_timestamp_seconds > 0) - time() < 14 * 86400
+                for: 1h
+                labels:
+                  severity: critical
+                annotations:
+                  summary: "Certificate {{ $labels.namespace }}/{{ $labels.name }} expires in {{ $value | humanizeDuration }}"
+                  description: "Renewal has been failing for over two weeks. When it expires, every service that uses it stops serving valid TLS. Check CertificateRenewalOverdue and kubectl describe certificate -n {{ $labels.namespace }} {{ $labels.name }}."
+              - alert: CertificateNotReady
+                expr: certmanager_certificate_ready_status{condition!="True"} == 1
+                for: 15m
+                labels:
+                  severity: critical
+                annotations:
+                  summary: "Certificate {{ $labels.namespace }}/{{ $labels.name }} is not Ready ({{ $labels.condition }})"
+                  description: "The Secret is missing, expired or does not match the Certificate spec. Run: kubectl describe certificate -n {{ $labels.namespace }} {{ $labels.name }}."
+              # Guards the three alerts above.
+              - alert: CertManagerMetricsDown
+                expr: up{job="cert-manager"} == 0 or absent(up{job="cert-manager"})
+                for: 10m
+                labels:
+                  severity: warning
+                annotations:
+                  summary: "Prometheus cannot scrape cert-manager"
+                  description: "Without these metrics no certificate alert can fire. Check the cert-manager controller pod and the cert-manager target in Prometheus."
           - name: postgresql
             rules:
               - alert: PostgresqlExporterUnreachable
