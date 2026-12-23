@@ -16,7 +16,10 @@ spec:
   interval: 1m0s
   releaseName: cert-manager
   values:
-    installCRDs: true
+    # Replaces the deprecated installCRDs. crds.keep defaults to true, so the CRDs (and every
+    # Certificate) survive a helm uninstall.
+    crds:
+      enabled: true
     resources:
       requests:
         cpu: 10m
