@@ -64,9 +64,12 @@ data:
             - /usr/bin/env
             - bash
             - -c
-            - curl --fail localhost:9696/api/v1/system/status?apiKey=`IFS=\> && while
+            - curl --fail --max-time 8 localhost:9696/api/v1/system/status?apiKey=`IFS=\> && while
               read -d \< E C; do if [[ $E = "ApiKey" ]]; then echo $C; fi; done < /config/config.xml`
-          failureThreshold: 5
+          # Prowlarr stalls during some RSS sync bursts; 5 failures killed it about once a day.
+          # 18 failures (~3 min) gives it time to recover before a restart. Sonarr, Radarr and
+          # Lidarr have no liveness probe at all.
+          failureThreshold: 18
           initialDelaySeconds: 60
           periodSeconds: 10
           successThreshold: 1
