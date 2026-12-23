@@ -33,6 +33,18 @@ spec:
       # Retain: deleting a PVC must not silently destroy the only replica.
       reclaimPolicy: Retain
 
+    # The chart's longhorn-manager NetworkPolicy (restrictInternalTraffic) only admits Longhorn's own
+    # pods; this adds Prometheus on 9500 for /metrics.
+    networkPolicies:
+      metricsScrapeSources:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+              app.kubernetes.io/component: server
+
     # The CSI sidecars default to 3 replicas each.
     csi:
       attacherReplicaCount: 1
