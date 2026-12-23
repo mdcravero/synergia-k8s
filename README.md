@@ -15,6 +15,38 @@ into the cluster; changes reach it only through Git.
 | Databases   | Zalando Postgres Operator                             |
 | Maintenance | Renovate, descheduler, Reloader, kubelet-csr-approver |
 
+## Hardware
+
+| Node                  | Role                                      | Hardware                                                         | Arch  |
+|-----------------------|-------------------------------------------|------------------------------------------------------------------|-------|
+| synergia-01, -02, -03 | Control plane (etcd), also runs workloads | Raspberry Pi 4 Model B 8 GB, PoE HAT, 64 GB USB drive            | arm64 |
+| synergia-05           | Worker                                    | Radxa X4 (Intel N100, 8 GB), NVMe system disk, eMMC for Longhorn | amd64 |
+
+Outside the cluster, a Proxmox VE host (Intel Celeron G4900, 8 GB, ZFS RAIDZ1 on
+three 1 TB disks) serves NFS storage and the network's DNS (AdGuard Home).
+
+Everything sits in one rack on an APC Back-UPS. On a long outage, a script on the
+Proxmox host scales down the apps that use Longhorn volumes, waits for the volumes
+to detach, shuts down the Talos nodes and then the host itself.
+
+## Network
+
+The network gear is TP-Link Omada: a gateway, two switches (one PoE, which powers
+the Raspberry Pis) and an access point, managed by a hardware controller.
+
+- **VLANs by function:** network gear, main LAN, servers (cluster nodes, Proxmox
+  host and the MetalLB pool), IoT, guest and CCTV.
+- **Load balancing:** MetalLB in L2 mode on the servers VLAN. Talos labels the
+  control planes with `node.kubernetes.io/exclude-from-external-load-balancers`,
+  so only synergia-05 announces LoadBalancer IPs.
+- **Ingress:** Cloudflare proxies the public hostnames to Traefik, which serves a
+  cert-manager wildcard certificate. Authelia handles authentication: forward
+  auth, or OIDC where the app supports it.
+- **DNS:** AdGuard Home on the Proxmox host resolves for the whole network;
+  CoreDNS forwards to it.
+- **Logs:** the gateway and the controller send syslog to Alloy, which feeds Loki
+  and turns firewall blocks and WAN status into Prometheus metrics.
+
 ## Layout
 
 ```
