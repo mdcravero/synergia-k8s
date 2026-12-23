@@ -22,11 +22,17 @@ spec:
       nodeSelector:
         type: wk-amd
 
+      # OpenClaw never calls the Kubernetes API (its CNP does not even allow it), so no token in the pod.
+      automountServiceAccountToken: false
+
       # No fsGroup: OpenClaw refuses group-writable state dirs; fix-permissions covers fresh volumes.
+      # Every container drops ALL capabilities and cannot escalate; only fix-permissions adds some back.
       securityContext:
         runAsUser: 1000
         runAsGroup: 1000
         runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
 
       initContainers:
         # Root only to chown fresh volume roots and tighten modes; not recursive. Baseline forbids DAC_READ_SEARCH.
@@ -48,6 +54,7 @@ spec:
           securityContext:
             runAsUser: 0
             runAsNonRoot: false
+            allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
               add: ["CHOWN", "FOWNER", "DAC_OVERRIDE"]
@@ -69,6 +76,9 @@ spec:
           securityContext:
             runAsUser: 1000
             runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           volumeMounts:
             - name: config
               mountPath: /etc/openclaw-config
@@ -83,6 +93,10 @@ spec:
             - sh
             - -c
             - "ls -d /etc/openclaw/npm/projects/*groq* >/dev/null 2>&1 || node /app/openclaw.mjs plugins install npm:@openclaw/groq-provider || true"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           volumeMounts:
             - name: openclaw-runtime
               mountPath: /etc/openclaw
@@ -96,6 +110,9 @@ spec:
           securityContext:
             runAsUser: 1000
             runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           ports:
             - containerPort: 18780
           # One process per connection (fork): Control UI bursts need headroom.
@@ -110,6 +127,10 @@ spec:
         - name: openclaw
           image: ghcr.io/openclaw/openclaw:2026.12.17
           imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
 
           ports:
             - containerPort: 18789
