@@ -1494,6 +1494,28 @@ data:
                 annotations:
                   summary: "Root disk of LXC {{ $labels.ctid }} on pve-node-01 is {{ $value | printf \"%.0f\" }}% full"
                   description: "The size is the ZFS quota Proxmox set for the container, not free space in rpool. Free space inside the LXC (AdGuard's query log on 101, logs on 103) or grow it on the host with pct resize {{ $labels.ctid }} rootfs +2G."
+              # Debian security fixes land every few days, so the count is rarely 0: this only fires when it has not
+              # dropped to 0 in 30 days, i.e. the monthly apt full-upgrade was skipped. for: 30d and not a 30d window
+              # because retention is 15d. The up == 0 branch keeps a failed scrape from restarting the 30 days.
+              - alert: PveSecurityUpdatesStale
+                expr: |
+                  sum(apt_upgrades_pending{job="pve-node-01", origin=~".*security.*"}) > 0
+                  or on() sum(up{job="pve-node-01"} == 0)
+                for: 30d
+                labels:
+                  severity: warning
+                annotations:
+                  summary: "pve-node-01 has had security updates pending for 30 days"
+                  description: "On the host: apt update && apt full-upgrade. It is safe with the cluster running: there are no VMs, and an nfs-kernel-server update only pauses NFS for a few seconds (the mounts are hard). If it installs a kernel, the reboot can wait for a planned window; PveRebootPendingStale tracks it."
+              - alert: PveRebootPendingStale
+                expr: |
+                  min_over_time(node_reboot_required{job="pve-node-01"}[14d]) == 1
+                for: 0m
+                labels:
+                  severity: warning
+                annotations:
+                  summary: "pve-node-01 has been waiting for a reboot for 14 days"
+                  description: "An installed update, usually the kernel, only takes effect after a reboot. Rebooting the host takes NFS away from the cluster: do it in a planned window (vault runbook Corte de luz) or together with other work on the host."
 
           - name: syslog
             rules:
