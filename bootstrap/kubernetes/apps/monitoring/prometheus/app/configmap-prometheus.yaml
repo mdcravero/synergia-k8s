@@ -790,6 +790,18 @@ data:
 
       alerting_rules.yml:
         groups:
+          # Dead man's switch. Watchdog always fires: Alertmanager sends it to healthchecks.io every minute,
+          # and healthchecks.io alerts on its own (mail and its own Telegram bot) when the pings stop. That covers
+          # what no alert from inside can: Prometheus or Alertmanager stuck on NFS or down, the cluster off, the WAN down.
+          - name: deadmans-switch
+            rules:
+              - alert: Watchdog
+                expr: vector(1)
+                labels:
+                  severity: none
+                annotations:
+                  summary: "Dead man's switch: always firing on purpose"
+                  description: "Never silence it. Alertmanager routes it only to healthchecks.io (receiver healthchecks), never to Telegram. Before planned maintenance, pause the check in healthchecks.io."
           - name: backups
             rules:
               - alert: BackupCronJobFailed
@@ -1604,6 +1616,11 @@ data:
           secretName: telegram-secret
           mountPath: /etc/alertmanager/secrets
           readOnly: true
+        # The ping URL works like a password (anyone with it can keep the check green), so it lives in SOPS.
+        - name: healthchecks-secret
+          secretName: alertmanager-healthchecks
+          mountPath: /etc/alertmanager/healthchecks
+          readOnly: true
       config:
         global:
           resolve_timeout: 5m
@@ -1615,6 +1632,14 @@ data:
           group_interval: 5m
           repeat_interval: 24h
           routes:
+            # First, so Watchdog never reaches Telegram. Re-sent every minute; the check in healthchecks.io
+            # expects a ping every minute with 10 minutes of grace (enough for a Prometheus restart).
+            - matchers:
+                - alertname = Watchdog
+              receiver: healthchecks
+              group_wait: 0s
+              group_interval: 1m
+              repeat_interval: 1m
             - matchers:
                 - severity = critical
               receiver: telegram
@@ -1630,3 +1655,7 @@ data:
                 chat_id_file: /etc/alertmanager/secrets/TELEGRAM_CHAT_ID
                 message: '{{ .Status | toUpper }}: {{ .CommonLabels.alertname }} | {{ .CommonAnnotations.summary }}{{ if .CommonLabels.instance }} | instance={{ .CommonLabels.instance }}{{ end }}'
                 send_resolved: true
+          - name: healthchecks
+            webhook_configs:
+              - url_file: /etc/alertmanager/healthchecks/HEALTHCHECKS_PING_URL
+                send_resolved: false
