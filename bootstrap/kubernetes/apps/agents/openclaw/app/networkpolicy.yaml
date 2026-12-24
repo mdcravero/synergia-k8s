@@ -1,5 +1,6 @@
 ---
-# Egress allowlist and ingress from Traefik only. To add a destination, add a matchName below.
+# Egress allowlist and ingress from Traefik only. To add a destination, add its matchName to both
+# lists below: the DNS rule (or the name does not resolve) and toFQDNs (or it cannot connect).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -11,7 +12,8 @@ spec:
     matchLabels:
       app: openclaw
   egress:
-    # DNS through Cilium's proxy, which makes toFQDNs work; connecting is what is restricted.
+    # DNS through Cilium's proxy, which makes toFQDNs work. Only the allowed names resolve (the proxy
+    # answers REFUSED to the rest), so queries cannot carry data out to an arbitrary domain.
     - toEndpoints:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: kube-system
@@ -22,7 +24,17 @@ spec:
               protocol: ANY
           rules:
             dns:
-              - matchPattern: "*"
+              - matchName: generativelanguage.googleapis.com
+              - matchName: api.mistral.ai
+              - matchName: api.groq.com
+              - matchName: api.telegram.org
+              - matchName: catalog.openclaw.ai
+              - matchName: clawhub.ai
+              - matchName: registry.npmjs.org
+              - matchName: wttr.in
+              # Cluster services (Home Assistant) and the resolv.conf search suffixes every lookup
+              # tries first. "**." matches any number of labels.
+              - matchPattern: "**.cluster.local"
     # Model providers, Telegram, OpenClaw's services, npm and weather.
     - toFQDNs:
         - matchName: generativelanguage.googleapis.com   # Gemini (primary)
