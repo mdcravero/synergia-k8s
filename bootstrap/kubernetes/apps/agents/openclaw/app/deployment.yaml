@@ -88,7 +88,7 @@ spec:
 
         # Groq is an npm plugin kept on the PVC; npm: avoids ClawHub. Non-blocking.
         - name: install-plugins
-          image: ghcr.io/openclaw/openclaw:2026.12.17
+          image: ghcr.io/openclaw/openclaw:2026.12.20
           command:
             - sh
             - -c
@@ -125,7 +125,7 @@ spec:
               memory: 128Mi
 
         - name: openclaw
-          image: ghcr.io/openclaw/openclaw:2026.12.17
+          image: ghcr.io/openclaw/openclaw:2026.12.20
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
