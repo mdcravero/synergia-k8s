@@ -273,6 +273,12 @@ data:
               action              = "drop"
               drop_counter_reason = "audit_noise"
             }
+            // Talos's own reads (KubePrism re-watches EndpointSlices from every node); its writes still get through.
+            stage.match {
+              selector            = `{job="kube-audit", code!~"401|403", user="talos:admin", verb=~"get|list|watch"}`
+              action              = "drop"
+              drop_counter_reason = "audit_noise"
+            }
             // Service accounts, except for the three kinds of request above.
             stage.match {
               selector            = `{job="kube-audit", code!~"401|403", user=~"system:serviceaccount:.+", subresource!~"exec|attach|portforward", resource!~"secrets|roles|rolebindings|clusterroles|clusterrolebindings"}`
