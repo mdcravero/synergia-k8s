@@ -336,6 +336,27 @@ data:
               }
             }
 
+            // Routine Secret reads by the controllers that use them: 641 of the 642 lines left in 77 minutes
+            // on synergia-03 (2026-12-27). Counted above, kept out of Loki; another reader or verb still
+            // gets through. Informers list, then watch:
+            stage.match {
+              selector            = `{job="kube-audit", resource="secrets", code!~"401|403", verb=~"list|watch", user=~"system:serviceaccount:(traefik:traefik|kube-system:reloader-reloader|kube-system:cilium-operator|monitoring:prometheus-kube-state-metrics|metallb-system:metallb-speaker|longhorn-system:longhorn-service-account|flux-system:kustomize-controller)"}`
+              action              = "drop"
+              drop_counter_reason = "audit_known_reader"
+            }
+            // SOPS decryption keys and Postgres credentials:
+            stage.match {
+              selector            = `{job="kube-audit", resource="secrets", code!~"401|403", verb="get", user=~"system:serviceaccount:(flux-system:kustomize-controller|tools:zalando-operator-postgres-operator)"}`
+              action              = "drop"
+              drop_counter_reason = "audit_known_reader"
+            }
+            // The operator re-creates its credential Secrets on every sync and gets 409 AlreadyExists:
+            stage.match {
+              selector            = `{job="kube-audit", resource="secrets", code="409", verb="create", user="system:serviceaccount:tools:zalando-operator-postgres-operator"}`
+              action              = "drop"
+              drop_counter_reason = "audit_known_reader"
+            }
+
             stage.label_drop {
               values = ["user", "verb", "namespace", "resource", "subresource", "code"]
             }
