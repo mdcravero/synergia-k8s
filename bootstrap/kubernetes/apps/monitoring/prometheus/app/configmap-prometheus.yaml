@@ -1583,6 +1583,25 @@ data:
                   summary: "{{ $labels.instance }} dropped {{ $value | printf \"%.0f\" }} log lines in the last 15 minutes"
                   description: "Alloy gave up pushing these lines to Loki (Loki down, rejecting them, or rate limiting). The reason label on loki_write_dropped_entries_total and Alloy's logs say which."
 
+          # From the kube-apiserver audit log, via alloy-logs (loki_process_custom_kube_audit_*).
+          # A counter is born at 1 on its first event, which increase() cannot see; "unless ... offset"
+          # catches series that are new in the window.
+          - name: kube-audit
+            rules:
+              - alert: UnexpectedPodExec
+                expr: |
+                  sum by (user, namespace) (
+                    (loki_process_custom_kube_audit_pod_exec_total{user!="admin"} unless loki_process_custom_kube_audit_pod_exec_total offset 10m)
+                    or
+                    increase(loki_process_custom_kube_audit_pod_exec_total{user!="admin"}[10m])
+                  ) > 0
+                for: 0m
+                labels:
+                  severity: warning
+                annotations:
+                  summary: "{{ $labels.user }} opened an exec, attach or port-forward session into a pod in {{ $labels.namespace }}"
+                  description: "None of our apps or operators does this, and only the admin kubeconfig is exempt, so this is a stolen or misused token or something new to allow. Which pod and from where: Loki {job=\"kube-audit\"} |= \"{{ $labels.user }}\" |~ \"exec|attach|portforward\"."
+
     alertmanager:
       enabled: true
       resources:

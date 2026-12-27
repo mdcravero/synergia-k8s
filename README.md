@@ -46,7 +46,10 @@ the Raspberry Pis) and an access point, managed by a hardware controller.
 - **DNS:** AdGuard Home on the Proxmox host resolves for the whole network;
   CoreDNS forwards to it.
 - **Logs:** the gateway and the controller send syslog to Alloy, which feeds Loki
-  and turns firewall blocks and WAN status into Prometheus metrics.
+  and turns firewall blocks and WAN status into Prometheus metrics. A per-node
+  Alloy ships pod and Talos logs, plus the slice of the Kubernetes API audit log
+  that matters for security: what people do, pod exec, Secrets, RBAC changes and
+  refused requests.
 
 ## Layout
 

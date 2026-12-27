@@ -198,7 +198,152 @@ data:
             forward_to = [loki.process.redact.receiver]
           }
 
-          // Shared by pod and Talos logs.
+          // kube-apiserver audit log, on the control planes only. Talos's policy logs every request at
+          // Metadata level: who, verb, object, source IP and result, never request or response bodies.
+          // Only the live file: the apiserver rotates it at 100 MB.
+          local.file_match "audit" {
+            path_targets = [{
+              "__path__"  = "/host/var/log/audit/kube/kube-apiserver.log",
+              "job"       = "kube-audit",
+              "node_name" = sys.env("NODE_NAME"),
+            }]
+          }
+
+          // From the start: the live file is at most 100 MB and positions persist on the host.
+          loki.source.file "audit" {
+            targets       = local.file_match.audit.targets
+            tail_from_end = false
+            forward_to    = [loki.process.audit.receiver]
+          }
+
+          // Each control plane writes 0.9 to 1.8 GB a day; only a few MB of it reach Loki.
+          loki.process "audit" {
+            // Raw-line drops first, before any JSON parsing. RequestReceived repeats every request;
+            // dry runs are Flux computing its diffs.
+            stage.drop {
+              expression          = `"stage":"RequestReceived"|dryRun=All`
+              drop_counter_reason = "audit_noise"
+            }
+            // Metadata never carries bodies. If the policy ever logs them, Secret values stay out of Loki.
+            stage.drop {
+              expression          = `"(?:requestObject|responseObject)":`
+              drop_counter_reason = "audit_body"
+            }
+
+            stage.json {
+              expressions = {
+                user        = "user.username",
+                verb        = "verb",
+                namespace   = "objectRef.namespace",
+                resource    = "objectRef.resource",
+                subresource = "objectRef.subresource",
+                code        = "responseStatus.code",
+                ts          = "stageTimestamp",
+              }
+            }
+            stage.timestamp {
+              source            = "ts"
+              format            = "RFC3339Nano"
+              action_on_failure = "skip"
+            }
+
+            // Temporary labels for the selectors and counters below; dropped before Loki.
+            stage.labels {
+              values = {
+                user        = "",
+                verb        = "",
+                namespace   = "",
+                resource    = "",
+                subresource = "",
+                code        = "",
+              }
+            }
+
+            // Kept: everything a person does; from service accounts, pod exec/attach/port-forward,
+            // Secrets and RBAC changes; 401 and 403 from anyone. Each drop below spares 401/403.
+            // Discovery and health checks (no resource), leases and events.
+            stage.match {
+              selector            = `{job="kube-audit", code!~"401|403", resource=~"|leases|events"}`
+              action              = "drop"
+              drop_counter_reason = "audit_noise"
+            }
+            // Kubelets and control plane components.
+            stage.match {
+              selector            = `{job="kube-audit", code!~"401|403", user=~"system:(node:.+|kube-scheduler|kube-controller-manager|apiserver)"}`
+              action              = "drop"
+              drop_counter_reason = "audit_noise"
+            }
+            // Service accounts, except for the three kinds of request above.
+            stage.match {
+              selector            = `{job="kube-audit", code!~"401|403", user=~"system:serviceaccount:.+", subresource!~"exec|attach|portforward", resource!~"secrets|roles|rolebindings|clusterroles|clusterrolebindings"}`
+              action              = "drop"
+              drop_counter_reason = "audit_noise"
+            }
+            stage.match {
+              selector            = `{job="kube-audit", code!~"401|403", user=~"system:serviceaccount:.+", resource=~"roles|rolebindings|clusterroles|clusterrolebindings", verb=~"get|list|watch"}`
+              action              = "drop"
+              drop_counter_reason = "audit_noise"
+            }
+
+            // Counters for the kube-audit alerts (loki_process_custom_kube_audit_*). Series stay for 30
+            // days, so the alerts can tell a new one from an old one.
+            stage.match {
+              selector = `{job="kube-audit", subresource=~"exec|attach|portforward"}`
+              stage.metrics {
+                metric.counter {
+                  name              = "kube_audit_pod_exec_total"
+                  description       = "Exec, attach and port-forward requests to pods."
+                  match_all         = true
+                  action            = "inc"
+                  max_idle_duration = "720h"
+                }
+              }
+            }
+            stage.match {
+              selector = `{job="kube-audit", resource=~"roles|rolebindings|clusterroles|clusterrolebindings", verb!~"get|list|watch"}`
+              stage.metrics {
+                metric.counter {
+                  name              = "kube_audit_rbac_writes_total"
+                  description       = "Requests that change Roles, ClusterRoles or their bindings."
+                  match_all         = true
+                  action            = "inc"
+                  max_idle_duration = "720h"
+                }
+              }
+            }
+            stage.match {
+              selector = `{job="kube-audit", code=~"401|403"}`
+              stage.metrics {
+                metric.counter {
+                  name              = "kube_audit_denied_total"
+                  description       = "Requests the API server refused with 401 or 403."
+                  match_all         = true
+                  action            = "inc"
+                  max_idle_duration = "720h"
+                }
+              }
+            }
+            stage.match {
+              selector = `{job="kube-audit", resource="secrets"}`
+              stage.metrics {
+                metric.counter {
+                  name              = "kube_audit_secret_requests_total"
+                  description       = "Requests on Secrets (names only: the policy never logs values)."
+                  match_all         = true
+                  action            = "inc"
+                  max_idle_duration = "720h"
+                }
+              }
+            }
+
+            stage.label_drop {
+              values = ["user", "verb", "namespace", "resource", "subresource", "code"]
+            }
+
+            forward_to = [loki.process.redact.receiver]
+          }
+
+          // Shared by pod, Talos and audit logs.
           loki.process "redact" {
             // Blanks credentials in URL query strings before they reach Loki (also JSON-escaped ones).
             stage.replace {
@@ -244,7 +389,8 @@ data:
           - name: storage
             mountPath: /var/lib/alloy
 
-      # Root to read the kubelet's 0640 pod logs; all capabilities dropped, read-only root filesystem.
+      # Root to read the kubelet's 0640 pod logs; read-only root filesystem. DAC_READ_SEARCH (read
+      # only) is for the audit log: the apiserver keeps it 0600 in a 0700 directory, as uid 65534.
       securityContext:
         runAsNonRoot: false
         runAsUser: 0
@@ -254,6 +400,8 @@ data:
         capabilities:
           drop:
             - ALL
+          add:
+            - DAC_READ_SEARCH
         seccompProfile:
           type: RuntimeDefault
 
