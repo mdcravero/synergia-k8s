@@ -995,6 +995,7 @@ data:
                   summary: "postgres-cluster Service does not point at the Postgres pod"
                   description: "The endpoint address is '{{ $labels.address }}' (empty means no endpoint), and no postgres-cluster pod has that IP. Every app that uses Postgres (Authelia, Homebox, Home Assistant, the finance apps) times out, and Authelia down means SSO is down. Compare kubectl get endpoints -n tools postgres-cluster with kubectl get pod -n tools postgres-cluster-0 -o wide. Patching the endpoint does not stick, because Patroni rewrites it. Recreate the pod so it starts with a fresh POD_IP: kubectl delete pod -n tools postgres-cluster-0 (short DB outage)."
               # The HA recorder gives up after ~10 failed connections at startup and never retries.
+              # Since 2026-12-26 an initContainer waits up to 15 min for Postgres, so this should only fire after longer outages.
               - alert: HomeAssistantRecorderDisconnected
                 expr: |
                   sum(pg_stat_activity_count{datname="homeassistant"}) == 0
@@ -1005,7 +1006,7 @@ data:
                   instance: "tools/home-assistant"
                 annotations:
                   summary: "Home Assistant recorder is not connected to Postgres"
-                  description: "No connections to the homeassistant database for 15 minutes while Postgres is up. Home Assistant is not saving history, and the lost data cannot be recovered. Usually the recorder gave up at startup because Postgres was not ready yet. Restart HA: kubectl -n tools rollout restart deployment/home-assistant"
+                  description: "No connections to the homeassistant database for 15 minutes while Postgres is up. Home Assistant is not saving history, and the lost data cannot be recovered. Usually the recorder gave up at startup because Postgres or CoreDNS was not ready yet. Delete the HA pod (Flux undoes a rollout restart): kubectl --context admin@synergia-k8s -n tools delete pod -l app=home-assistant"
           # Cluster nodes only: the workstation job would report a reboot on every power-on.
           - name: nodes
             rules:

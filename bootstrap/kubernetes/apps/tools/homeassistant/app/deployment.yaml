@@ -21,6 +21,44 @@ spec:
     spec:
       securityContext:
         fsGroup: 1000
+      # The recorder gives up after ~10 failed connections (~30 s) and never retries.
+      # On a cold boot HA can start before CoreDNS or Postgres, and history is lost
+      # until the pod is deleted (2026-11-01, 2026-12-26). Wait for Postgres first,
+      # but at most 15 min: past that, start anyway so automations run and
+      # HomeAssistantRecorderDisconnected fires. Same image as the app, so no extra pull.
+      initContainers:
+        - name: wait-for-postgres
+          image: homeassistant/home-assistant:2026.12.3
+          command:
+            - python3
+            - -c
+            - |
+              import socket, sys, time
+              host, port = "postgres-cluster.tools.svc.cluster.local", 5432
+              deadline = time.monotonic() + 900
+              while time.monotonic() < deadline:
+                  try:
+                      socket.create_connection((host, port), timeout=3).close()
+                      print(f"{host}:{port} is reachable", flush=True)
+                      sys.exit(0)
+                  except OSError as err:
+                      print(f"waiting for {host}:{port}: {err}", flush=True)
+                      time.sleep(5)
+              print(f"{host}:{port} still unreachable after 15 min, starting anyway", flush=True)
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 64Mi
       volumes:
         - name: config
           persistentVolumeClaim:
