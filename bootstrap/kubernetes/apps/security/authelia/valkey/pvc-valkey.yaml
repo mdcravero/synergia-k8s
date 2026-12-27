@@ -1,0 +1,15 @@
+---
+# NFS, not Longhorn: Longhorn would tie Valkey, and with it the SSO, to synergia-05.
+# The NFS host also boots first after a power cut.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: valkey-data
+  namespace: security
+spec:
+  storageClassName: nfs-client
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 256Mi

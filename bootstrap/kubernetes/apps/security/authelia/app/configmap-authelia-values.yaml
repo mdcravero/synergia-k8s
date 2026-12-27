@@ -88,6 +88,12 @@ data:
           - domain: synergia.net.ar
             subdomain: auth
         same_site: lax
+        # Sessions live in Valkey (../valkey), so restarts and power cuts keep them.
+        # The password is session.redis.password.txt in secret-authelia.
+        redis:
+          enabled: true
+          host: valkey.security.svc.cluster.local
+          port: 6379
       authentication_backend:
         file:
           enabled: true
