@@ -41,7 +41,8 @@ the Raspberry Pis) and an access point, managed by a hardware controller.
   so only synergia-05 announces LoadBalancer IPs.
 - **Ingress:** Cloudflare proxies the public hostnames to Traefik, which serves a
   cert-manager wildcard certificate. Authelia handles authentication: forward
-  auth, or OIDC where the app supports it.
+  auth, or OIDC where the app supports it. Its sessions live in Valkey, on NFS,
+  so restarts and power cuts don't sign anyone out.
 - **DNS:** AdGuard Home on the Proxmox host resolves for the whole network;
   CoreDNS forwards to it.
 - **Logs:** the gateway and the controller send syslog to Alloy, which feeds Loki

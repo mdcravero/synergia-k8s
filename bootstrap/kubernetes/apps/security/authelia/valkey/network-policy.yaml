@@ -1,0 +1,23 @@
+---
+# Valkey only talks to Authelia, and never opens connections of its own.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: valkey
+  namespace: security
+spec:
+  description: "Valkey: ingress from Authelia only, no egress"
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: valkey
+  enableDefaultDeny:
+    ingress: true
+    egress: true
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: authelia
+      toPorts:
+        - ports:
+            - port: "6379"
+              protocol: TCP

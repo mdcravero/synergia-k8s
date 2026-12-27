@@ -1,0 +1,25 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: valkey-config
+  namespace: security
+data:
+  valkey.conf: |
+    bind * -::*
+    port 6379
+    # requirepass, written at startup from secret-authelia (see deployment.yaml).
+    include /run/valkey/auth.conf
+
+    # Sessions are small. A snapshot each minute when something changed, plus one on
+    # shutdown, keeps them across restarts and power cuts. RDB only: no AOF on NFS.
+    dir /data
+    dbfilename sessions.rdb
+    save 60 1
+    appendonly no
+    # If NFS hiccups, keep accepting logins instead of refusing writes.
+    stop-writes-on-bgsave-error no
+
+    # Below the 64Mi container limit. Every key is a session, so drop the oldest first.
+    maxmemory 32mb
+    maxmemory-policy allkeys-lru
