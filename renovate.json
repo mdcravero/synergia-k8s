@@ -7,10 +7,14 @@
   "prConcurrentLimit": 10,
   "prHourlyLimit": 6,
   "flux": {
-    "fileMatch": ["(^|/)bootstrap/kubernetes/.+\\.ya?ml$"]
+    "managerFilePatterns": [
+      "/(^|/)bootstrap/kubernetes/.+\\.ya?ml$/"
+    ]
   },
   "kubernetes": {
-    "fileMatch": ["(^|/)bootstrap/kubernetes/.+\\.ya?ml$"]
+    "managerFilePatterns": [
+      "/(^|/)bootstrap/kubernetes/.+\\.ya?ml$/"
+    ]
   },
   "ignorePaths": [
     "**/secret-*.yaml"
