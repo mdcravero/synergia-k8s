@@ -2597,12 +2597,10 @@ data:
     datasources:
       datasources.yaml:
         apiVersion: 1
-        # Provisioning never removes datasources; drop this with loki-stack.
+        # Provisioning never removes a datasource that leaves this file, so delete it explicitly.
+        # loki-stack (Loki 2.9) was removed in December 2026; this entry can go once Grafana has dropped it.
         deleteDatasources:
-          - name: loki-next
-            orgId: 1
-          # Tempo was removed in December 2026; this entry can go once Grafana has dropped it.
-          - name: tempo
+          - name: loki-legacy
             orgId: 1
         datasources:
         - access: proxy
@@ -2634,14 +2632,3 @@ data:
           type: loki
           # Loki 3 (monitoring/loki).
           url: http://loki.monitoring.svc.cluster.local:3100
-        # Loki 2.9 (loki-stack), read-only; goes away with loki-stack.
-        - access: proxy
-          basicAuth: false
-          isDefault: false
-          jsonData:
-            maxLines: 1000
-            timeout: 60
-          name: loki-legacy
-          uid: loki-legacy
-          type: loki
-          url: http://loki-stack:3100
