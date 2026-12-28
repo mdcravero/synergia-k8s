@@ -32,7 +32,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: soularr
-          image: mrusse08/soularr:v1.2.3
+          image: mrusse08/soularr:v1.2.4
           # The image's CMD, with the config read-only from the ConfigMap and the state on the PVC.
           args:
             - /app/run.sh
