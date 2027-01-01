@@ -19,9 +19,6 @@
   "ignorePaths": [
     "**/secret-*.yaml"
   ],
-  "registryAliases": {
-    "lscr.io": "ghcr.io"
-  },
   "packageRules": [
     {
       "description": "Patch and digest updates: auto-merge",
@@ -30,16 +27,16 @@
       "automergeType": "pr"
     },
     {
-      "description": "Media stack: group all updates into a single PR. The manifests pull lscr.io/linuxserver/* images, but registryAliases makes Renovate look them up on ghcr.io (lscr.io answers tag listings with HTTP 429), and matchPackageNames matches that lookup name, so rules must name ghcr.io/linuxserver/*.",
+      "description": "Media stack: group all updates into a single PR",
       "matchPackageNames": [
         "jellyfin/jellyfin",
-        "ghcr.io/linuxserver/sonarr",
-        "ghcr.io/linuxserver/radarr",
-        "ghcr.io/linuxserver/lidarr",
+        "lscr.io/linuxserver/sonarr",
+        "lscr.io/linuxserver/radarr",
+        "lscr.io/linuxserver/lidarr",
         "linuxserver/bazarr",
         "ghcr.io/seerr-team/seerr",
         "maintainerr/maintainerr",
-        "ghcr.io/linuxserver/transmission",
+        "lscr.io/linuxserver/transmission",
         "crazymax/diun"
       ],
       "groupName": "media stack",
@@ -47,7 +44,7 @@
     },
     {
       "description": "linuxserver *arr images are pinned to version-<major>.<minor>.<patch>.<build> tags, which docker versioning rejects, so Renovate skipped them without a warning (and the Dependency Dashboard hides skipped deps). Parse them with a regex instead.",
-      "matchPackageNames": ["ghcr.io/linuxserver/sonarr", "ghcr.io/linuxserver/radarr", "ghcr.io/linuxserver/lidarr"],
+      "matchPackageNames": ["lscr.io/linuxserver/sonarr", "lscr.io/linuxserver/radarr", "lscr.io/linuxserver/lidarr"],
       "versioning": "regex:^version-(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)\\.(?<build>\\d+)$"
     },
     {
