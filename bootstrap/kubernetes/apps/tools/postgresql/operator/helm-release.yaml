@@ -16,6 +16,11 @@ spec:
   interval: 30m
   releaseName: zalando-operator
   targetNamespace: tools
+  # The chart ships its CRDs in crds/, which Flux skips on upgrade by default; CreateReplace applies them before each upgrade.
+  install:
+    crds: CreateReplace
+  upgrade:
+    crds: CreateReplace
   valuesFrom:
     - kind: ConfigMap
       name: zalando-values
