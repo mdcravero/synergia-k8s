@@ -1,0 +1,132 @@
+name: Trivy
+
+# Weekly scan of the images the manifests pin (CVEs with a fix available) and of the
+# manifests and Dockerfiles themselves (misconfigurations), HIGH and CRITICAL only.
+#
+# Results go only to Security → Code scanning, which needs write access to see. This
+# repo and its Actions logs are public, so the scan never prints findings to the log,
+# never uploads them as artifacts and never runs on pull requests (PR annotations are
+# visible to anyone). Findings never fail the job: this is a report, not a gate.
+#
+# Each image is its own code scanning category, named after the image without its tag,
+# so a Renovate bump updates the same alerts. If an image leaves the repo, its alerts
+# stay open: remove the stale configuration from any of its alert pages.
+on:
+  schedule:
+    - cron: "0 9 * * 1" # Mondays 06:00 in Argentina (UTC-3)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trivy
+  cancel-in-progress: false
+
+env:
+  # Trivy version. Pinned on purpose: on 2026-03-19 the trivy-action and setup-trivy
+  # tags and the Trivy v0.69.4 release were hijacked to steal CI credentials
+  # (GHSA-69fq-xp46-6x23). Renovate waits 7 days before proposing a new version.
+  # Not named TRIVY_*: Trivy reads those variables as its own flags.
+  # renovate: datasource=github-releases depName=aquasecurity/trivy
+  SCANNER_VERSION: v0.77.0
+
+jobs:
+  list-images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      images: ${{ steps.list.outputs.images }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: List the images pinned in the manifests
+        id: list
+        run: |
+          # `image:` fields, plus the *docker_image keys of the postgres-operator
+          # ConfigMap (Spilo and the logical backup image). Values without a tag or
+          # digest, or templated ones, are skipped. One image per repository.
+          grep -rhoE '^\s*-?\s*([a-z_]*docker_)?image:\s*\S+' \
+              --include='*.yaml' --include='*.yml' bootstrap/ \
+            | sed -E 's/^\s*-?\s*([a-z_]*docker_)?image:\s*//' \
+            | tr -d "\"'" \
+            | grep -E '^[a-z0-9]' \
+            | grep -E '[:@]' \
+            | sort -u \
+            | jq -Rnc '[inputs | {ref: ., name: (split("@")[0] | sub(":[^:/]*$"; "") | gsub("[^A-Za-z0-9._-]"; "-"))}] | group_by(.name) | map(last)' \
+            > images.json
+          jq -r '.[].ref' images.json
+          echo "images=$(cat images.json)" >> "$GITHUB_OUTPUT"
+
+  scan-image:
+    name: image (${{ matrix.image.name }})
+    needs: list-images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        image: ${{ fromJSON(needs.list-images.outputs.images) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Scan the image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: ${{ env.SCANNER_VERSION }}
+          scan-type: image
+          image-ref: ${{ matrix.image.ref }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          limit-severities-for-sarif: true
+          hide-progress: true
+          timeout: 15m
+          format: sarif
+          output: trivy-image.sarif
+
+      - name: Upload to code scanning
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: trivy-image.sarif
+          category: trivy-image/${{ matrix.image.name }}
+
+  scan-config:
+    name: config
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # From the repo root, so the SARIF paths match the repo and alerts link to the
+      # manifest line. HelmRelease values are not rendered, so chart defaults are not seen.
+      - name: Scan the manifests and Dockerfiles
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: ${{ env.SCANNER_VERSION }}
+          scan-type: config
+          scan-ref: .
+          severity: HIGH,CRITICAL
+          limit-severities-for-sarif: true
+          hide-progress: true
+          format: sarif
+          output: trivy-config.sarif
+
+      - name: Upload to code scanning
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: trivy-config.sarif
+          category: trivy-config
