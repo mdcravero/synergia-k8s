@@ -1,7 +1,12 @@
 name: Trivy
 
 # Weekly scan of the images the manifests pin (CVEs with a fix available) and of the
-# manifests and Dockerfiles themselves (misconfigurations), HIGH and CRITICAL only.
+# manifests and Dockerfiles themselves (HIGH and CRITICAL misconfigurations).
+#
+# Third-party images report CRITICAL only: their only fix is a newer image, which
+# Renovate already proposes, and HIGH buried the signal (1000+ alerts on the first run).
+# Our own images (ghcr.io/mdcravero/*) report HIGH too, since we control their fix.
+# Intended findings and false positives of the config scan live in .trivyignore.yaml.
 #
 # Results go only to Security → Code scanning, which needs write access to see. This
 # repo and its Actions logs are public, so the scan never prints findings to the log,
@@ -55,9 +60,13 @@ jobs:
             | grep -E '^[a-z0-9]' \
             | grep -E '[:@]' \
             | sort -u \
-            | jq -Rnc '[inputs | {ref: ., name: (split("@")[0] | sub(":[^:/]*$"; "") | gsub("[^A-Za-z0-9._-]"; "-"))}] | group_by(.name) | map(last)' \
+            | jq -Rnc '[inputs | {
+                ref: .,
+                name: (split("@")[0] | sub(":[^:/]*$"; "") | gsub("[^A-Za-z0-9._-]"; "-")),
+                severity: (if startswith("ghcr.io/mdcravero/") then "HIGH,CRITICAL" else "CRITICAL" end)
+              }] | group_by(.name) | map(last)' \
             > images.json
-          jq -r '.[].ref' images.json
+          jq -r '.[] | "\(.ref)  [\(.severity)]"' images.json
           echo "images=$(cat images.json)" >> "$GITHUB_OUTPUT"
 
   scan-image:
@@ -85,7 +94,7 @@ jobs:
           scan-type: image
           image-ref: ${{ matrix.image.ref }}
           scanners: vuln
-          severity: HIGH,CRITICAL
+          severity: ${{ matrix.image.severity }}
           ignore-unfixed: true
           limit-severities-for-sarif: true
           hide-progress: true
@@ -120,6 +129,7 @@ jobs:
           scan-type: config
           scan-ref: .
           severity: HIGH,CRITICAL
+          trivyignores: .trivyignore.yaml
           limit-severities-for-sarif: true
           hide-progress: true
           format: sarif

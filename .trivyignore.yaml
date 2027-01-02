@@ -1,0 +1,40 @@
+# Trivy findings that are intended or false positives. Read only by the config scan
+# in .github/workflows/trivy.yaml (Trivy needs --ignorefile for the YAML format).
+# Each entry is scoped to the files it is about, so the same finding still shows up
+# anywhere else. Paths are globs relative to the repo root.
+misconfigurations:
+  - id: KSV-0041
+    paths:
+      - bootstrap/kubernetes/apps/flux-system/gotk-components.yaml
+    statement: >-
+      Flux's own ClusterRoles, from the manifest `flux install` generates. The
+      controllers read and write Secrets in every namespace (SOPS, Helm releases).
+
+  - id: KSV-0046
+    paths:
+      - bootstrap/kubernetes/apps/flux-system/gotk-components.yaml
+    statement: >-
+      Flux's own ClusterRoles, from the manifest `flux install` generates. The
+      controllers reconcile any kind of resource, so the roles use wildcards.
+
+  - id: KSV-0017
+    paths:
+      - bootstrap/kubernetes/apps/media/jellyfin/app/deployment.yaml
+    statement: >-
+      Jellyfin runs privileged to use the Intel GPU of synergia-05 for hardware
+      transcoding.
+
+  - id: KSV-0109
+    paths:
+      - bootstrap/kubernetes/apps/monitoring/alloy/app/configmap-alloy.yaml
+      - bootstrap/kubernetes/apps/monitoring/grafana/app/configmap-grafana.yaml
+      - bootstrap/kubernetes/apps/monitoring/loki/app/configmap-loki.yaml
+      - bootstrap/kubernetes/apps/security/authelia/app/configmap-authelia-values.yaml
+      - bootstrap/kubernetes/apps/tools/couchdb/app/configmap-couchdb.yaml
+      - bootstrap/kubernetes/apps/tools/homarr/app/configmap-homarr.yaml
+      - bootstrap/kubernetes/apps/tools/postgresql/operator/configmap-zalando.yaml
+    statement: >-
+      False positive, checked on 2027-01-02. The check matches key names
+      (existingSecret, createAdminSecret, automountServiceAccountToken,
+      enable_cross_namespace_secret), not secret values: these Helm values only
+      reference Secrets by name.
