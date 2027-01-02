@@ -8,12 +8,7 @@ metadata:
     reconcile.fluxcd.io/watch: Enabled
 data:
   values.yaml: |-
-    image:
-      registry: ghcr.io
-      repository: zalando/postgres-operator
-      tag: v1.15.1
-      pullPolicy: "IfNotPresent"
-
+    # No image override: the chart's default image tag is its appVersion, so the operator moves with the chart version in helm-release.yaml.
     podAnnotations: {}
     podLabels: {}
 
